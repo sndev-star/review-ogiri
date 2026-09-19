@@ -1,0 +1,116 @@
+# 参考になった？ / review-ogiri
+
+「レビューされないものを、レビューするサイト」。月曜日、二度寝、重力など、普段はレビュー対象にならないものに星評価と文章を投稿し、レビューそのものの面白さを楽しむWebサービスです。
+
+## 現在の状態
+
+初期開発環境を構築した段階です。
+
+- ASP.NET Core Web APIとReactのひな形、仮画面
+- APIの起動確認用`/health`とxUnitテスト1件
+- PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
+- Azuriteの開発用・テスト用Blobコンテナ
+- User Secretsによる接続情報管理
+- Vitest・React Testing Libraryの実行環境（画面テストは未作成）
+
+認証、お題管理、レビュー投稿・閲覧、リアクションなどのサービス機能は未実装です。フロントエンドとAPIの通信、本番向けのReact同梱配信、GitHub Actionsも未設定です。
+
+## 技術構成
+
+| 分野 | 技術 |
+| --- | --- |
+| バックエンド | C# / ASP.NET Core Web API / .NET 10 |
+| フロントエンド | React 19 / TypeScript / Vite / React Router |
+| データベース | PostgreSQL 18 / Entity Framework Core / Npgsql |
+| 画像保存 | Azure Blob Storage SDK / ローカルはAzurite |
+| テスト | xUnit / WebApplicationFactory / Vitest / React Testing Library |
+| 開発環境 | Docker Compose / Node.js / npm / Git |
+| 今後導入 | ASP.NET Core Identity（Cookie認証）/ GitHub / GitHub Actions |
+
+本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。本番環境の設定・デプロイは未実施です。
+
+## 必要な環境
+
+- .NET 10 SDK（構築時は10.0.302）
+- Node.js 24 / npm
+- Docker Desktop（Linuxコンテナ）/ Docker Compose
+- Git
+
+## 初回セットアップ
+
+Docker Desktopを起動し、このリポジトリのルートでPowerShellから実行します。
+
+```powershell
+dotnet restore ReviewOgiri.slnx
+npm --prefix ./frontend ci
+./scripts/Initialize-LocalSecrets.ps1
+docker compose up -d --wait
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-infrastructure
+```
+
+初期化スクリプトはローカル用の秘密情報を生成して`.env`とUser Secretsへ登録します。再実行時は既存の`.env`を使用します。接続確認コマンドは両DBへの接続とBlobコンテナの作成・取得を行って終了します。業務テーブルはまだ作成しません。
+
+詳細は[ローカル開発ガイド](docs/local-development.md)を参照してください。
+
+## 日常の起動・停止
+
+DB・画像保存基盤を起動します。
+
+```powershell
+docker compose up -d --wait
+```
+
+ターミナル1でAPIを起動します。
+
+```powershell
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http
+```
+
+ターミナル2でフロントエンドを起動します。
+
+```powershell
+npm --prefix ./frontend run dev
+```
+
+- 仮画面：http://localhost:5174
+- API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
+
+現時点の仮画面と`/health`はDB・Azuriteを使用しないため、Dockerなしでも表示できます。
+
+API・フロントエンドは各ターミナルで`Ctrl+C`、Dockerは`docker compose stop`で停止します。
+
+## ビルド・検証
+
+リポジトリのルートで実行します。
+
+```powershell
+dotnet build ReviewOgiri.slnx
+dotnet test ReviewOgiri.slnx
+npm --prefix ./frontend run build
+npm --prefix ./frontend run lint
+npm --prefix ./frontend test
+```
+
+Vitestは現在テストが0件でも成功終了する設定です。テスト実装後はこの設定を見直します。バックエンドの既存テストはDB不要の起動確認テストです。
+
+## ディレクトリ構成
+
+```text
+backend/ReviewOgiri.Api/        API・DB接続基盤
+backend/ReviewOgiri.Api.Tests/  バックエンドテスト
+frontend/                      Reactアプリケーション
+docker/postgres/init/          初回DB初期化SQL
+scripts/                       ローカル設定用スクリプト
+docs/                          開発ドキュメント
+compose.yaml                   PostgreSQL・Azurite
+ReviewOgiri.slnx                .NETソリューション
+```
+
+## 開発方針と仕様
+
+MVPでは管理者がお題を管理し、一般ユーザーはレビューの閲覧・投稿・本人による編集と「参考になった」リアクションを行います。検索や高度な推薦より、レビューの読みやすさ・投稿しやすさを優先します。
+
+- [サイト概要（Notion・閲覧権限が必要）](https://app.notion.com/p/3e06db1c33fc810bbf67f67f4f1f5f51)
+- [開発ルール](AGENTS.md)
+
+秘密情報はGitへ登録しません。User Secretsは暗号化保管ではなく開発用の設定保存機能です。本番では環境変数などで別途管理します。

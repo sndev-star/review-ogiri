@@ -1,0 +1,29 @@
+.env
+.env.*
+!.env.example
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+.vs/
+*.user
+*.log
+
+# テスト結果・一時成果物
+coverage/
+**/coverage/
+artifacts/
+.tmp/
+*.tsbuildinfo
+
+# ローカル設定・発行資格情報
+**/secrets.json
+**/appsettings.Local.json
+*.pubxml
+*.publishsettings
+*.pfx
+*.p12
+*.suo
+.DS_Store
+Thumbs.db
