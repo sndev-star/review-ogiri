@@ -4,19 +4,20 @@
 
 ## 現在の状態
 
-初期開発環境を構築した段階です。
+お題の登録と公開画面まで実装した段階です。
 
-- ASP.NET Core Web APIとReactのひな形、仮画面
-- APIの起動確認用`/health`とxUnitテスト6件
+- ASP.NET Core Web APIとReactのお題一覧・詳細画面
+- APIの起動確認用`/health`とxUnitテスト8件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - お題・タグのEntityとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 管理者専用のお題登録API（お題名・画像・タグの検証、重複防止）
+- 公開中のお題の一覧・詳細・画像取得APIと、一覧・詳細画面
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの実行環境（画面テストは未作成）
+- Vitest・React Testing Libraryの画面テスト3件
 
-ユーザー登録・ログイン・メール確認などの認証APIと画面、お題の編集・削除・閲覧API、レビュー投稿・閲覧、リアクションは未実装です。フロントエンドとAPIの通信、本番向けのReact同梱配信、GitHub Actionsも未設定です。
+ユーザー登録・ログイン・メール確認などの認証APIと画面、お題の編集・削除、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
 
 ## 技術構成
 
@@ -77,10 +78,10 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http
 npm --prefix ./frontend run dev
 ```
 
-- 仮画面：http://localhost:5174
+- お題一覧：http://localhost:5174/topics
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
 
-現時点の仮画面と`/health`はDB・Azuriteを使用しないため、Dockerなしでも表示できます。
+お題一覧・詳細画面はAPIからDB・Azuriteのお題情報と画像を取得します。画面を確認する際はDockerとAPIも起動してください。`/health`はDB・Azuriteの状態を確認しません。
 
 API・フロントエンドは各ターミナルで`Ctrl+C`、Dockerは`docker compose stop`で停止します。
 
@@ -96,7 +97,7 @@ npm --prefix ./frontend run lint
 npm --prefix ./frontend test
 ```
 
-Vitestは現在テストが0件でも成功終了する設定です。テスト実装後はこの設定を見直します。お題登録のバックエンドテストはテスト専用DBとAzuriteのテスト用Blobコンテナを使用するため、`docker compose up -d --wait`で両方を起動してから実行します。APIのHTTPテストでは画像保存先をテスト用実装に置き換え、画像保存のテストでは`topic-images-test`だけを使用します。
+バックエンドテストはテスト専用DBとAzuriteのテスト用Blobコンテナを使用するため、`docker compose up -d --wait`で両方を起動してから実行します。APIのHTTPテストでは画像保存先をテスト用実装に置き換え、画像保存のテストでは`topic-images-test`だけを使用します。
 
 ## 管理者のお題登録API
 
@@ -104,12 +105,18 @@ Vitestは現在テストが0件でも成功終了する設定です。テスト�
 
 現在はログインAPIと管理者アカウント作成手順が未実装のため、通常の画面操作からこのAPIを利用することはまだできません。
 
+## 公開中のお題を閲覧
+
+`GET /api/topics?page=1`は公開中のお題を新着順・24件ずつ返します。`GET /api/topics/{id}`はお題名・タグなどの詳細、`GET /api/topics/{id}/image`は非公開Blobコンテナ内の画像を返します。削除済みのお題は一覧・詳細・画像から除外します。ログインは不要です。
+
+フロントエンドの`/topics`と`/topics/{id}`がこれらのAPIを使用します。開発サーバーでは`/api`をローカルAPIへ転送します。レビュー機能が未実装の間は、平均評価を未評価、レビュー件数を0件として表示し、レビュー投稿ボタンは利用不可にしています。
+
 ## ディレクトリ構成
 
 ```text
 backend/ReviewOgiri.Api/        API・DB接続基盤
 backend/ReviewOgiri.Api.Tests/  バックエンドテスト
-frontend/                      Reactアプリケーション
+frontend/                      Reactのお題一覧・詳細画面
 docker/postgres/init/          初回DB初期化SQL
 scripts/                       ローカル設定用スクリプト
 docs/                          開発ドキュメント

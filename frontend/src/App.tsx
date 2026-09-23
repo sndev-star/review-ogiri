@@ -1,10 +1,22 @@
-/** サービス機能の実装前に、Reactの起動を確認するための仮画面。 */
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { TopicListPage } from './TopicListPage'
+import { TopicDetailPage } from './TopicDetailPage'
+import { SiteHeader } from './TopicUI'
+
+/** お題一覧とお題詳細をURLで切り替える。 */
 export default function App() {
   return (
-    <main>
-      <h1>参考になった？</h1>
-      <p>レビューされないものを、レビューするサイト</p>
-      <p>開発環境のひな形です。</p>
-    </main>
+    <BrowserRouter>
+      <SiteHeader />
+      <Routes>
+        <Route path="/" element={<Navigate to="/topics" replace />} />
+        <Route path="/topics" element={<TopicListPage />} />
+        <Route path="/topics/:id" element={<TopicDetailPage />} />
+        <Route path="*" element={<Navigate to="/topics" replace />} />
+      </Routes>
+      <footer className="site-footer">
+        <div><Link to="/topics">参考になった？</Link><span>レビューされないものを、レビューするサイト。</span></div>
+      </footer>
+    </BrowserRouter>
   )
 }

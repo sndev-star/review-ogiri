@@ -16,4 +16,10 @@ public interface ITopicImageStore
     /// <param name="cancellationToken">削除中断用のトークン。</param>
     /// <returns>削除処理を表すタスク。</returns>
     Task DeleteAsync(string blobName, CancellationToken cancellationToken);
+
+    /// <summary>保存済み画像を読み出す。存在しない場合はnullを返す。</summary>
+    /// <param name="blobName">読み出す画像のBlob名。</param>
+    /// <param name="cancellationToken">読み出し中断用のトークン。</param>
+    /// <returns>画像ストリーム。呼び出し側が破棄する。</returns>
+    Task<Stream?> OpenReadAsync(string blobName, CancellationToken cancellationToken);
 }

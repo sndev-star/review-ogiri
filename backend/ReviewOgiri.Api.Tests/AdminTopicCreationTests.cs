@@ -179,6 +179,9 @@ public class AdminTopicCreationTests
         }
 
         public Task DeleteAsync(string blobName, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<Stream?> OpenReadAsync(string blobName, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream?>(null);
     }
 
     private sealed class TestAuthHandler(

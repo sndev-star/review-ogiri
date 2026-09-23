@@ -1,0 +1,65 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+
+const id = 'c89485c1-80e1-4ec1-a7d7-8da9b29c12d5'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
+}
+
+beforeEach(() => window.history.replaceState({}, '', '/topics'))
+afterEach(() => vi.unstubAllGlobals())
+
+describe('お題の画面', () => {
+  it('一覧のカードから詳細に移動し、タグとレビューの空状態を表示する', async () => {
+    const topic = {
+      id, name: '月曜日', imageUrl: '/api/topics/' + id + '/image',
+      createdAt: '2026-09-24T00:00:00Z', averageRating: null, reviewCount: 0,
+    }
+    const fetchMock = vi.fn((url: string) => Promise.resolve(
+      url.startsWith('/api/topics?page=')
+        ? jsonResponse({ items: [topic], page: 1, pageSize: 24, totalCount: 1 })
+        : jsonResponse({ ...topic, tags: ['曜日', '労働'] }),
+    ))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+    await userEvent.click(await screen.findByRole('link', { name: '月曜日のお題を見る' }))
+
+    expect(await screen.findByRole('heading', { name: 'このお題のレビュー' })).toBeInTheDocument()
+    expect(screen.getByText('#曜日')).toBeInTheDocument()
+    expect(screen.getByText('まだレビューはありません。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /月曜日.*レビューする/ })).toBeDisabled()
+    expect(window.location.pathname).toBe('/topics/' + id)
+  })
+
+  it('ページ番号をURLに保持し、次のページのお題を表示する', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(jsonResponse({
+      items: [{
+        id, name: url.endsWith('page=2') ? '二度寝' : '月曜日',
+        imageUrl: '/api/topics/' + id + '/image', createdAt: '2026-09-24T00:00:00Z',
+        averageRating: null, reviewCount: 0,
+      }],
+      page: url.endsWith('page=2') ? 2 : 1, pageSize: 24, totalCount: 25,
+    }))))
+
+    render(<App />)
+    await screen.findByRole('link', { name: '月曜日のお題を見る' })
+    await userEvent.click(screen.getByRole('link', { name: '次へ →' }))
+
+    expect(await screen.findByRole('link', { name: '二度寝のお題を見る' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?page=2')
+  })
+
+  it('存在しないお題では一覧へ戻る案内を表示する', async () => {
+    window.history.replaceState({}, '', '/topics/' + id)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(null, 404))))
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'お題が見つかりません' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'お題一覧へ戻る →' })).toHaveAttribute('href', '/topics')
+  })
+})

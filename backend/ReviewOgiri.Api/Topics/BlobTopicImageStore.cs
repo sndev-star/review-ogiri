@@ -1,5 +1,6 @@
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using Azure;
 
 namespace ReviewOgiri.Api.Topics;
 
@@ -33,5 +34,23 @@ public sealed class BlobTopicImageStore(BlobServiceClient blobServiceClient, str
     public async Task DeleteAsync(string blobName, CancellationToken cancellationToken)
     {
         await _container.GetBlobClient(blobName).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+    }
+
+    /// <summary>公開APIへ渡す画像ストリームを開く。</summary>
+    /// <param name="blobName">保存済み画像のBlob名。</param>
+    /// <param name="cancellationToken">読み出し中断用のトークン。</param>
+    /// <returns>画像ストリーム。画像が既に削除されていればnull。</returns>
+    public async Task<Stream?> OpenReadAsync(string blobName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var download = await _container.GetBlobClient(blobName)
+                .DownloadStreamingAsync(cancellationToken: cancellationToken);
+            return download.Value.Content;
+        }
+        catch (RequestFailedException exception) when (exception.Status == StatusCodes.Status404NotFound)
+        {
+            return null;
+        }
     }
 }

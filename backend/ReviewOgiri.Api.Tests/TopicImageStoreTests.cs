@@ -7,7 +7,7 @@ namespace ReviewOgiri.Api.Tests;
 
 public class TopicImageStoreTests
 {
-    [Fact(DisplayName = "お題画像はテスト用Blobコンテナへ保存して削除できる")]
+    [Fact(DisplayName = "お題画像はテスト用Blobコンテナで保存・読み出し・削除できる")]
     public async Task UploadAndDelete_UseTestContainer()
     {
         var configuration = new ConfigurationBuilder()
@@ -33,6 +33,11 @@ public class TopicImageStoreTests
         {
             var properties = await container.GetBlobClient(blobName).GetPropertiesAsync();
             Assert.Equal("image/png", properties.Value.ContentType);
+            await using var downloaded = await store.OpenReadAsync(blobName, CancellationToken.None);
+            Assert.NotNull(downloaded);
+            await using var content = new MemoryStream();
+            await downloaded.CopyToAsync(content);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47 }, content.ToArray());
         }
         finally
         {
@@ -40,5 +45,6 @@ public class TopicImageStoreTests
         }
 
         Assert.False((await container.GetBlobClient(blobName).ExistsAsync()).Value);
+        Assert.Null(await store.OpenReadAsync(blobName, CancellationToken.None));
     }
 }

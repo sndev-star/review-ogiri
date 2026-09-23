@@ -6,11 +6,12 @@ export default defineConfig({
   server: {
     port: 5174,
     strictPort: true,
+    // 開発中も画面からは同一オリジンの/apiを使い、Cookieと画像URLを本番と揃える。
+    proxy: { '/api': 'http://localhost:5275' },
   },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
-    // 画面機能の実装時にテストを追加する。
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 })
