@@ -5,7 +5,7 @@ namespace ReviewOgiri.Api.Tests;
 
 public class HealthTests
 {
-    [Fact]
+    [Fact(DisplayName = "ヘルスチェックAPIは正常応答を返す")]
     public async Task HealthEndpoint_ReturnsOk()
     {
         // 実際のAPIホストを起動し、HTTP経由で起動確認する。

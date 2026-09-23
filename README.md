@@ -7,13 +7,16 @@
 初期開発環境を構築した段階です。
 
 - ASP.NET Core Web APIとReactのひな形、仮画面
-- APIの起動確認用`/health`とxUnitテスト1件
+- APIの起動確認用`/health`とxUnitテスト6件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
+- ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
+- お題・タグのEntityとDB Migration（ローカル開発DB・テストDBに適用済み）
+- 管理者専用のお題登録API（お題名・画像・タグの検証、重複防止）
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
 - Vitest・React Testing Libraryの実行環境（画面テストは未作成）
 
-認証、お題管理、レビュー投稿・閲覧、リアクションなどのサービス機能は未実装です。フロントエンドとAPIの通信、本番向けのReact同梱配信、GitHub Actionsも未設定です。
+ユーザー登録・ログイン・メール確認などの認証APIと画面、お題の編集・削除・閲覧API、レビュー投稿・閲覧、リアクションは未実装です。フロントエンドとAPIの通信、本番向けのReact同梱配信、GitHub Actionsも未設定です。
 
 ## 技術構成
 
@@ -25,7 +28,7 @@
 | 画像保存 | Azure Blob Storage SDK / ローカルはAzurite |
 | テスト | xUnit / WebApplicationFactory / Vitest / React Testing Library |
 | 開発環境 | Docker Compose / Node.js / npm / Git |
-| 今後導入 | ASP.NET Core Identity（Cookie認証）/ GitHub / GitHub Actions |
+| 今後導入 | 認証API・画面 / GitHub / GitHub Actions |
 
 本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。本番環境の設定・デプロイは未実施です。
 
@@ -48,9 +51,11 @@ docker compose up -d --wait
 dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-infrastructure
 ```
 
-初期化スクリプトはローカル用の秘密情報を生成して`.env`とUser Secretsへ登録します。再実行時は既存の`.env`を使用します。接続確認コマンドは両DBへの接続とBlobコンテナの作成・取得を行って終了します。業務テーブルはまだ作成しません。
+初期化スクリプトはローカル用の秘密情報を生成して`.env`とUser Secretsへ登録します。再実行時は既存の`.env`を使用します。接続確認コマンドは両DBへの接続とBlobコンテナの作成・取得を行って終了します。Migrationは自動適用しません。
 
 詳細は[ローカル開発ガイド](docs/local-development.md)を参照してください。
+
+現在の進捗と次の作業は[開発状況](docs/development-status.md)を参照してください。
 
 ## 日常の起動・停止
 
@@ -91,7 +96,13 @@ npm --prefix ./frontend run lint
 npm --prefix ./frontend test
 ```
 
-Vitestは現在テストが0件でも成功終了する設定です。テスト実装後はこの設定を見直します。バックエンドの既存テストはDB不要の起動確認テストです。
+Vitestは現在テストが0件でも成功終了する設定です。テスト実装後はこの設定を見直します。お題登録のバックエンドテストはテスト専用DBとAzuriteのテスト用Blobコンテナを使用するため、`docker compose up -d --wait`で両方を起動してから実行します。APIのHTTPテストでは画像保存先をテスト用実装に置き換え、画像保存のテストでは`topic-images-test`だけを使用します。
+
+## 管理者のお題登録API
+
+`POST /api/admin/topics`は管理者権限を持つログインユーザー専用です。`multipart/form-data`で`Name`（必須・最大50文字）、`Image`（必須・JPG/PNG/WebP・5MB以下）、`Tags`（任意・同じキーを繰り返して最大5個）を送ります。成功時は`201`とお題ID、入力不備は`400`、同名のお題は`409`を返します。画像は非公開の`topic-images` Blobコンテナに保存します。
+
+現在はログインAPIと管理者アカウント作成手順が未実装のため、通常の画面操作からこのAPIを利用することはまだできません。
 
 ## ディレクトリ構成
 
@@ -111,6 +122,7 @@ ReviewOgiri.slnx                .NETソリューション
 MVPでは管理者がお題を管理し、一般ユーザーはレビューの閲覧・投稿・本人による編集と「参考になった」リアクションを行います。検索や高度な推薦より、レビューの読みやすさ・投稿しやすさを優先します。
 
 - [サイト概要（Notion・閲覧権限が必要）](https://app.notion.com/p/3e06db1c33fc810bbf67f67f4f1f5f51)
+- [MVPのデータ関係と制約](docs/data-model.md)
 - [開発ルール](AGENTS.md)
 
 秘密情報はGitへ登録しません。User Secretsは暗号化保管ではなく開発用の設定保存機能です。本番では環境変数などで別途管理します。

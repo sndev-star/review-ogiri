@@ -1,18 +1,65 @@
 using Azure.Storage.Blobs;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using ReviewOgiri.Api.Authorization;
 using ReviewOgiri.Api.Data;
+using ReviewOgiri.Api.Topics;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<ReviewOgiriDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// 明示的に実行した場合だけローカル基盤を確認し、Blobコンテナを初期化する。
+// Identityのユーザー情報とロールをEF Coreへ保存し、認証API実装時のメール確認を必須にする。
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.SignIn.RequireConfirmedEmail = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequiredUniqueChars = 1;
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+    })
+    .AddEntityFrameworkStores<ReviewOgiriDbContext>()
+    .AddDefaultTokenProviders();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    // APIではHTMLのログインページにリダイレクトせず、HTTPステータスを返す。
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+
+// AdminロールはDB上のユーザーとロールの関連で判定する。一般ユーザーに管理者フラグは持たせない。
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthorizationPolicies.AdminOnly, policy =>
+        policy.RequireAuthenticatedUser().RequireRole(AuthorizationPolicies.AdminRole));
+
+builder.Services.AddSingleton(_ => new BlobServiceClient(
+    builder.Configuration["BlobStorage:ConnectionString"],
+    new BlobClientOptions(BlobClientOptions.ServiceVersion.V2025_11_05)));
+// お題画像の保存先はService経由にし、HTTPテストでは実Blobへの書き込みを避ける。
+builder.Services.AddScoped<ITopicImageStore>(provider =>
+    new BlobTopicImageStore(provider.GetRequiredService<BlobServiceClient>(), "topic-images"));
+builder.Services.AddScoped<TopicCreationService>();
+
+// 通常起動やテスト実行でDB・Blobを初期化しないよう、専用引数と開発環境に限定する。
 if (args.Contains("--check-infrastructure"))
 {
     if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("Infrastructure initialization is Development only.");
 
+    // 接続先を固定してから接続確認し、別プロジェクトのDBに触れないようにする。
     foreach (var name in new[] { "DefaultConnection", "TestConnection" })
     {
         var connectionString = builder.Configuration.GetConnectionString(name)
@@ -47,7 +94,10 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-// 起動確認用。DBなど外部サービスの接続確認は後続の環境設定で追加する。
+app.UseAuthentication();
+app.UseAuthorization();
+
+// 起動確認用。ここではDB・Blobの状態まで検証しない。
 app.MapHealthChecks("/health");
 app.MapControllers();
 
