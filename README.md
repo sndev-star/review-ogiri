@@ -7,9 +7,10 @@
 お題の登録と公開画面まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト8件
+- APIの起動確認用`/health`とxUnitテスト9件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
+- 初期管理者を対話型端末から一度だけ作成する専用コマンド
 - お題・タグのEntityとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 管理者専用のお題登録API（お題名・画像・タグの検証、重複防止）
 - 公開中のお題の一覧・詳細・画像取得APIと、一覧・詳細画面
@@ -103,7 +104,7 @@ npm --prefix ./frontend test
 
 `POST /api/admin/topics`は管理者権限を持つログインユーザー専用です。`multipart/form-data`で`Name`（必須・最大50文字）、`Image`（必須・JPG/PNG/WebP・5MB以下）、`Tags`（任意・同じキーを繰り返して最大5個）を送ります。成功時は`201`とお題ID、入力不備は`400`、同名のお題は`409`を返します。画像は非公開の`topic-images` Blobコンテナに保存します。
 
-現在はログインAPIと管理者アカウント作成手順が未実装のため、通常の画面操作からこのAPIを利用することはまだできません。
+現在はログインAPIと画面が未実装のため、通常の画面操作からこのAPIを利用することはまだできません。初期管理者の作成手順は[ローカル開発ガイド](docs/local-development.md#初期管理者の作成)を参照してください。
 
 ## 公開中のお題を閲覧
 

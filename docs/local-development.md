@@ -28,6 +28,20 @@ Identityとお題・タグのMigrationは、このローカル開発DBとテス�
 dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project ./backend/ReviewOgiri.Api
 ```
 
-IdentityのMigrationは管理者ロールの種類だけを登録します。お題・タグのMigrationは空のテーブルを作成し、初期データは投入しません。管理者アカウントや初期パスワードも作成しません。ユーザー登録・ログイン・メール確認と管理者の初期設定手順は今後実装します。
+IdentityのMigrationは管理者ロールの種類だけを登録します。お題・タグのMigrationは空のテーブルを作成し、初期データは投入しません。管理者アカウントや初期パスワードも自動作成しません。ユーザー登録・ログイン・一般ユーザーのメール確認は未実装です。
+
+## 初期管理者の作成
+
+Migrationを適用した開発DBに、運営者が所有するメールアドレスを確認してから管理者を作成します。APIを起動していない対話型PowerShellで、リポジトリ直下から実行します。
+
+```powershell
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --create-initial-admin
+```
+
+コマンドは接続先のホスト・ポート・DB名を表示し、DB名の再入力を求めます。必ず`127.0.0.1:5434 / review_ogiri`であることを確認してください。その後、管理者のメールアドレス・表示名・パスワードを入力します。パスワード入力は表示されず、確認用に2回入力します。メールアドレスを管理していることの確認に答えた場合のみ、そのアドレスをメール確認済みとして登録します。
+
+パスワードをコマンド引数、環境変数、設定ファイル、ログには記載しないでください。Identityの`UserManager`がハッシュ化して保存します。既に管理者がいる場合、追加の管理者は作成されません。失敗時は終了コード1を返し、ユーザーとロールを途中まで保存しません。このコマンドはHTTPのAPIを起動しません。
+
+本番環境では開発用の`--launch-profile http`を使わず、配置したAPIのDLLに`--create-initial-admin`を渡します。接続先DBと実行権限を確認した運営者だけが対話型端末から実行してください。DB接続設定は本番環境の安全な設定管理から渡し、コマンドは接続文字列やパスワードを出力しません。ログイン機能はまだないため、このコマンドを実行しても現時点では管理画面にログインできません。
 
 停止は`docker compose stop`、再開は`docker compose start`です。`docker compose down`では保存データが残ります。`docker compose down -v`は保存データも削除するため、通常は使用しません。既存Volumeのパスワードは`.env`を書き換えるだけでは変更できません。

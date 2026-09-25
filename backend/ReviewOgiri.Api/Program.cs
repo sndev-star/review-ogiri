@@ -52,10 +52,13 @@ builder.Services.AddSingleton(_ => new BlobServiceClient(
 builder.Services.AddScoped<ITopicImageStore>(provider =>
     new BlobTopicImageStore(provider.GetRequiredService<BlobServiceClient>(), "topic-images"));
 builder.Services.AddScoped<TopicCreationService>();
+builder.Services.AddScoped<InitialAdminCreator>();
 
 // 通常起動やテスト実行でDB・Blobを初期化しないよう、専用引数と開発環境に限定する。
 if (args.Contains("--check-infrastructure"))
 {
+    if (args.Length != 1)
+        throw new ArgumentException("--check-infrastructure must be specified alone.");
     if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("Infrastructure initialization is Development only.");
 
@@ -93,6 +96,20 @@ builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+// 初期管理者は運営者がサーバーの対話型端末から作成し、HTTPには公開しない。
+if (args.Contains("--create-initial-admin"))
+{
+    if (args.Length != 1)
+    {
+        Console.Error.WriteLine("--create-initial-admin は単独で指定してください。");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    Environment.ExitCode = await InitialAdminCommand.RunAsync(app.Services, app.Configuration);
+    return;
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
