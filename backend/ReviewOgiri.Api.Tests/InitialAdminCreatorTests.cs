@@ -10,6 +10,7 @@ using ReviewOgiri.Api.Data;
 
 namespace ReviewOgiri.Api.Tests;
 
+[Collection("AdminUsers")]
 public class InitialAdminCreatorTests
 {
     [Fact(DisplayName = "初期管理者はハッシュ化したパスワードで一度だけ作成される")]
@@ -53,6 +54,7 @@ public class InitialAdminCreatorTests
             var created = await users.FindByEmailAsync(email);
             Assert.NotNull(created);
             Assert.True(created.EmailConfirmed);
+            Assert.True(await users.GetLockoutEnabledAsync(created));
             Assert.NotEqual(password, created.PasswordHash);
             Assert.True(await users.CheckPasswordAsync(created, password));
             Assert.True(await users.IsInRoleAsync(created, AuthorizationPolicies.AdminRole));

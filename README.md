@@ -7,18 +7,19 @@
 お題の登録と公開画面まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト9件
+- APIの起動確認用`/health`とxUnitテスト11件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 初期管理者を対話型端末から一度だけ作成する専用コマンド
+- Cookieログイン・ログアウトAPIとログイン画面、偽装送信対策
 - お題・タグのEntityとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 管理者専用のお題登録API（お題名・画像・タグの検証、重複防止）
 - 公開中のお題の一覧・詳細・画像取得APIと、一覧・詳細画面
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト3件
+- Vitest・React Testing Libraryの画面テスト5件
 
-ユーザー登録・ログイン・メール確認などの認証APIと画面、お題の編集・削除、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
+一般ユーザーの登録・メール確認、お題の編集・削除と管理画面、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
 
 ## 技術構成
 
@@ -30,7 +31,7 @@
 | 画像保存 | Azure Blob Storage SDK / ローカルはAzurite |
 | テスト | xUnit / WebApplicationFactory / Vitest / React Testing Library |
 | 開発環境 | Docker Compose / Node.js / npm / Git |
-| 今後導入 | 認証API・画面 / GitHub / GitHub Actions |
+| 今後導入 | 一般ユーザー登録・メール確認 / GitHub / GitHub Actions |
 
 本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。本番環境の設定・デプロイは未実施です。
 
@@ -80,6 +81,7 @@ npm --prefix ./frontend run dev
 ```
 
 - お題一覧：http://localhost:5174/topics
+- ログイン：http://localhost:5174/login
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
 
 お題一覧・詳細画面はAPIからDB・Azuriteのお題情報と画像を取得します。画面を確認する際はDockerとAPIも起動してください。`/health`はDB・Azuriteの状態を確認しません。
@@ -102,9 +104,13 @@ npm --prefix ./frontend test
 
 ## 管理者のお題登録API
 
-`POST /api/admin/topics`は管理者権限を持つログインユーザー専用です。`multipart/form-data`で`Name`（必須・最大50文字）、`Image`（必須・JPG/PNG/WebP・5MB以下）、`Tags`（任意・同じキーを繰り返して最大5個）を送ります。成功時は`201`とお題ID、入力不備は`400`、同名のお題は`409`を返します。画像は非公開の`topic-images` Blobコンテナに保存します。
+`POST /api/admin/topics`は管理者権限を持つログインユーザー専用です。`multipart/form-data`で`Name`（必須・最大50文字）、`Image`（必須・JPG/PNG/WebP・5MB以下）、`Tags`（任意・同じキーを繰り返して最大5個）を送ります。成功時は`201`とお題ID、入力不備は`400`、同名のお題は`409`を返します。画像は非公開の`topic-images` Blobコンテナに保存します。Cookie認証を使うため、先に`GET /api/auth/csrf`で取得したトークンを`X-CSRF-TOKEN`ヘッダーに指定します。
 
-現在はログインAPIと画面が未実装のため、通常の画面操作からこのAPIを利用することはまだできません。初期管理者の作成手順は[ローカル開発ガイド](docs/local-development.md#初期管理者の作成)を参照してください。
+お題登録画面は未実装です。初期管理者の作成手順は[ローカル開発ガイド](docs/local-development.md#初期管理者の作成)を参照してください。
+
+## ログイン
+
+`/login`から、メール確認済みのユーザーがログインできます。初期管理者は専用コマンドで作成し、メール確認済みとして登録します。`POST /api/auth/login`は成功時にHTTP OnlyのCookieを発行し、認証失敗時は`401`を返します。`GET /api/auth/me`で現在のユーザーを取得し、`POST /api/auth/logout`でログアウトします。ログインとログアウトにも`GET /api/auth/csrf`のトークンが必要です。パスワードの誤入力はIdentityのロックアウトに記録します。
 
 ## 公開中のお題を閲覧
 

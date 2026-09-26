@@ -42,6 +42,6 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --create
 
 パスワードをコマンド引数、環境変数、設定ファイル、ログには記載しないでください。Identityの`UserManager`がハッシュ化して保存します。既に管理者がいる場合、追加の管理者は作成されません。失敗時は終了コード1を返し、ユーザーとロールを途中まで保存しません。このコマンドはHTTPのAPIを起動しません。
 
-本番環境では開発用の`--launch-profile http`を使わず、配置したAPIのDLLに`--create-initial-admin`を渡します。接続先DBと実行権限を確認した運営者だけが対話型端末から実行してください。DB接続設定は本番環境の安全な設定管理から渡し、コマンドは接続文字列やパスワードを出力しません。ログイン機能はまだないため、このコマンドを実行しても現時点では管理画面にログインできません。
+本番環境では開発用の`--launch-profile http`を使わず、配置したAPIのDLLに`--create-initial-admin`を渡します。接続先DBと実行権限を確認した運営者だけが対話型端末から実行してください。DB接続設定は本番環境の安全な設定管理から渡し、コマンドは接続文字列やパスワードを出力しません。ログイン画面は利用できますが、お題登録画面はまだありません。
 
 停止は`docker compose stop`、再開は`docker compose start`です。`docker compose down`では保存データが残ります。`docker compose down -v`は保存データも削除するため、通常は使用しません。既存Volumeのパスワードは`.env`を書き換えるだけでは変更できません。

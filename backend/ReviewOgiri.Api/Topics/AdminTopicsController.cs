@@ -15,6 +15,7 @@ public sealed class AdminTopicsController(TopicCreationService creation) : Contr
     /// <param name="cancellationToken">リクエスト中断時に処理を停止するトークン。</param>
     /// <returns>成功時は201とお題ID。入力不備は400、未認証は401、権限不足は403、重複は409。</returns>
     [HttpPost]
+    [ValidateAntiForgeryToken]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(6_000_000)]
     [ProducesResponseType(StatusCodes.Status201Created)]

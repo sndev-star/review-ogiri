@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<ReviewOgiriDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Identityのユーザー情報とロールをEF Coreへ保存し、認証API実装時のメール確認を必須にする。
+// Identityのユーザー情報とロールをEF Coreへ保存し、メール確認済みのユーザーだけログインさせる。
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     {
         options.User.RequireUniqueEmail = true;
@@ -21,12 +21,20 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
         options.Password.RequireLowercase = false;
         options.Password.RequireUppercase = false;
         options.Password.RequireNonAlphanumeric = false;
+        options.Lockout.MaxFailedAccessAttempts = 5;
     })
     .AddEntityFrameworkStores<ReviewOgiriDbContext>()
     .AddDefaultTokenProviders();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
+    options.Cookie.Name = "review-ogiri.auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = false;
     // APIではHTMLのログインページにリダイレクトせず、HTTPステータスを返す。
     options.Events.OnRedirectToLogin = context =>
     {
@@ -38,6 +46,15 @@ builder.Services.ConfigureApplicationCookie(options =>
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     };
+});
+
+// Cookieで認証する更新APIは、同一サイトから取得したトークンをヘッダーでも要求する。
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
 });
 
 // AdminロールはDB上のユーザーとロールの関連で判定する。一般ユーザーに管理者フラグは持たせない。
@@ -92,7 +109,8 @@ if (args.Contains("--check-infrastructure"))
     return;
 }
 
-builder.Services.AddControllers();
+// ValidateAntiForgeryTokenフィルターはMVCのViewFeaturesが提供するため、Controllerとともに登録する。
+builder.Services.AddControllersWithViews();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();

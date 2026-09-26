@@ -1,8 +1,29 @@
-import { Link } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import type { CurrentUser } from './authApi'
 import type { TopicSummary } from './topicsApi'
 
-export function SiteHeader() {
+export function SiteHeader({ currentUser, authLoading, onLogout }: {
+  currentUser: CurrentUser | null
+  authLoading: boolean
+  onLogout: () => Promise<void>
+}) {
+  const location = useLocation()
+  const [signingOut, setSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState(false)
+
+  async function handleLogout() {
+    setSigningOut(true)
+    setLogoutError(false)
+    try {
+      await onLogout()
+    } catch {
+      setLogoutError(true)
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -11,9 +32,14 @@ export function SiteHeader() {
           <span>参考になった<span className="brand-question">？</span></span>
         </Link>
         <nav aria-label="メインナビゲーション">
-          <Link className="nav-link" to="/topics" aria-current="page">お題一覧</Link>
+          <Link className="nav-link" to="/topics" aria-current={location.pathname.startsWith('/topics') ? 'page' : undefined}>お題一覧</Link>
+          {!authLoading && (currentUser
+            ? <span className="account-nav"><span className="account-name">{currentUser.displayName}</span>
+              <button type="button" onClick={handleLogout} disabled={signingOut}>{signingOut ? 'ログアウト中…' : 'ログアウト'}</button></span>
+            : <Link className="nav-link" to="/login" aria-current={location.pathname === '/login' ? 'page' : undefined}>ログイン</Link>)}
         </nav>
       </div>
+      {logoutError && <p className="header-error" role="alert">ログアウトできませんでした。再度お試しください。</p>}
     </header>
   )
 }

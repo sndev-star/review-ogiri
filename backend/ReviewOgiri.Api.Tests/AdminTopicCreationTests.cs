@@ -42,6 +42,19 @@ public class AdminTopicCreationTests
         Assert.Equal(0, images.UploadCount);
     }
 
+    [Fact(DisplayName = "お題登録APIは偽装送信対策トークンのない投稿を拒否する")]
+    public async Task CreateTopic_RejectsMissingCsrfToken()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+
+        using var response = await PostAsync(client, "トークンなし", "Admin", includeCsrf: false);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, images.UploadCount);
+    }
+
     [Fact(DisplayName = "お題登録APIは不正な入力を画像保存前に拒否する")]
     public async Task CreateTopic_RejectsInvalidInputBeforeUploading()
     {
@@ -148,7 +161,7 @@ public class AdminTopicCreationTests
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string name, string? role,
         string[]? tags = null, bool includeImage = true, byte[]? imageBytes = null,
-        string fileName = "image.png")
+        string fileName = "image.png", bool includeCsrf = true)
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(name), "Name");
@@ -164,6 +177,16 @@ public class AdminTopicCreationTests
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = form };
         if (role is not null)
             request.Headers.Add("X-Test-Role", role);
+        if (includeCsrf)
+        {
+            using var tokenRequest = new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf");
+            if (role is not null)
+                tokenRequest.Headers.Add("X-Test-Role", role);
+            using var tokenResponse = await client.SendAsync(tokenRequest);
+            tokenResponse.EnsureSuccessStatusCode();
+            using var tokenBody = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
+            request.Headers.Add("X-CSRF-TOKEN", tokenBody.RootElement.GetProperty("token").GetString());
+        }
         return await client.SendAsync(request);
     }
 

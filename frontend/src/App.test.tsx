@@ -19,7 +19,9 @@ describe('お題の画面', () => {
       createdAt: '2026-09-24T00:00:00Z', averageRating: null, reviewCount: 0,
     }
     const fetchMock = vi.fn((url: string) => Promise.resolve(
-      url.startsWith('/api/topics?page=')
+      url === '/api/auth/me'
+        ? jsonResponse(null, 401)
+        : url.startsWith('/api/topics?page=')
         ? jsonResponse({ items: [topic], page: 1, pageSize: 24, totalCount: 1 })
         : jsonResponse({ ...topic, tags: ['曜日', '労働'] }),
     ))
@@ -36,7 +38,9 @@ describe('お題の画面', () => {
   })
 
   it('ページ番号をURLに保持し、次のページのお題を表示する', async () => {
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === '/api/auth/me'
+      ? jsonResponse(null, 401)
+      : jsonResponse({
       items: [{
         id, name: url.endsWith('page=2') ? '二度寝' : '月曜日',
         imageUrl: '/api/topics/' + id + '/image', createdAt: '2026-09-24T00:00:00Z',
@@ -55,7 +59,8 @@ describe('お題の画面', () => {
 
   it('存在しないお題では一覧へ戻る案内を表示する', async () => {
     window.history.replaceState({}, '', '/topics/' + id)
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(null, 404))))
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(jsonResponse(null,
+      url === '/api/auth/me' ? 401 : 404))))
 
     render(<App />)
 

@@ -1,0 +1,63 @@
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { login, type CurrentUser } from './authApi'
+
+type Props = {
+  currentUser: CurrentUser | null
+  authLoading: boolean
+  authError: boolean
+  onLogin: (user: CurrentUser) => void
+}
+
+/** ログイン結果をCookieと画面状態へ反映し、失敗時は入力を残して再試行できる。 */
+export function LoginPage({ currentUser, authLoading, authError, onLogin }: Props) {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  if (currentUser) return <Navigate to="/topics" replace />
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      const user = await login(email, password)
+      onLogin(user)
+      navigate('/topics', { replace: true })
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message === 'INVALID_CREDENTIALS'
+        ? 'メールアドレスまたはパスワードが正しくありません。'
+        : 'ログインできませんでした。時間をおいて再度お試しください。')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="page-shell auth-shell">
+      <section className="auth-card" aria-labelledby="login-title">
+        <p className="eyebrow">WELCOME BACK</p>
+        <h1 id="login-title">ログイン</h1>
+        <p className="auth-copy">登録済みのメールアドレスとパスワードを入力してください。</p>
+        {authLoading && <p role="status">ログイン状態を確認しています…</p>}
+        {authError && <p className="form-notice" role="alert">ログイン状態を確認できませんでした。ログインをお試しください。</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="login-email">メールアドレス</label>
+          <input id="login-email" type="email" autoComplete="username" required maxLength={254}
+            value={email} onChange={event => setEmail(event.target.value)} disabled={submitting || authLoading} />
+          <label htmlFor="login-password">パスワード</label>
+          <input id="login-password" type="password" autoComplete="current-password" required
+            value={password} onChange={event => setPassword(event.target.value)} disabled={submitting || authLoading} />
+          <button className="auth-submit" type="submit" disabled={submitting || authLoading}>
+            {submitting ? 'ログイン中…' : 'ログインする'}
+          </button>
+        </form>
+        <Link className="auth-back" to="/topics">← お題一覧へ戻る</Link>
+      </section>
+    </main>
+  )
+}
