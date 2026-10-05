@@ -28,7 +28,7 @@ export function TopicListPage() {
       <section className="list-intro">
         <div>
           <p className="eyebrow"><span className="eyebrow-line" /> TOPICS</p>
-          <h1>お題一覧</h1>
+          <h1 className="page-title">お題一覧</h1>
           <p className="intro-copy">ふつうはレビューしないものに、あえて星をつけてみる。<br className="desktop-break" />気になるお題から、のぞいてみてください。</p>
         </div>
         <div className="list-meta" aria-label="並び順">

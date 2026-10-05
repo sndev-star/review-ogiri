@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
-const id = 'c89485c1-80e1-4ec1-a7d7-8da9b29c12d5'
+const id = 1
 
 function jsonResponse(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -16,6 +16,7 @@ describe('お題の画面', () => {
   it('一覧のカードから詳細に移動し、タグとレビューの空状態を表示する', async () => {
     const topic = {
       id, name: '月曜日', imageUrl: '/api/topics/' + id + '/image',
+      tags: ['曜日', '労働'],
       createdAt: '2026-09-24T00:00:00Z', averageRating: null, reviewCount: 0,
     }
     const fetchMock = vi.fn((url: string) => Promise.resolve(
@@ -28,13 +29,17 @@ describe('お題の画面', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
-    await userEvent.click(await screen.findByRole('link', { name: '月曜日のお題を見る' }))
+    const card = await screen.findByRole('link', { name: '月曜日のお題を見る' })
+    expect(card).toHaveTextContent('#曜日')
+    expect(card).toHaveTextContent('#労働')
+    await userEvent.click(card)
 
     expect(await screen.findByRole('heading', { name: 'このお題のレビュー' })).toBeInTheDocument()
     expect(screen.getByText('#曜日')).toBeInTheDocument()
     expect(screen.getByText('まだレビューはありません。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /月曜日.*レビューする/ })).toBeDisabled()
     expect(window.location.pathname).toBe('/topics/' + id)
+    expect(fetchMock).toHaveBeenCalledWith('/api/topics/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('ページ番号をURLに保持し、次のページのお題を表示する', async () => {
@@ -43,6 +48,7 @@ describe('お題の画面', () => {
       : jsonResponse({
       items: [{
         id, name: url.endsWith('page=2') ? '二度寝' : '月曜日',
+        tags: [],
         imageUrl: '/api/topics/' + id + '/image', createdAt: '2026-09-24T00:00:00Z',
         averageRating: null, reviewCount: 0,
       }],
@@ -51,6 +57,7 @@ describe('お題の画面', () => {
 
     render(<App />)
     await screen.findByRole('link', { name: '月曜日のお題を見る' })
+    expect(screen.queryByLabelText('タグ')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('link', { name: '次へ →' }))
 
     expect(await screen.findByRole('link', { name: '二度寝のお題を見る' })).toBeInTheDocument()

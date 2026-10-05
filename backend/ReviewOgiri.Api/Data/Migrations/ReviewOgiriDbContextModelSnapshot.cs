@@ -260,9 +260,11 @@ namespace ReviewOgiri.Api.Data.Migrations
 
             modelBuilder.Entity("ReviewOgiri.Api.Data.Topic", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -292,8 +294,8 @@ namespace ReviewOgiri.Api.Data.Migrations
 
             modelBuilder.Entity("ReviewOgiri.Api.Data.TopicTag", b =>
                 {
-                    b.Property<Guid>("TopicId")
-                        .HasColumnType("uuid");
+                    b.Property<int>("TopicId")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("TagId")
                         .HasColumnType("uuid");

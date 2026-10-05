@@ -4,22 +4,24 @@
 
 ## 現在の状態
 
-お題の登録と公開画面まで実装した段階です。
+管理者によるお題登録画面と公開画面まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト11件
+- APIの起動確認用`/health`とxUnitテスト13件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 初期管理者を対話型端末から一度だけ作成する専用コマンド
 - Cookieログイン・ログアウトAPIとログイン画面、偽装送信対策
 - お題・タグのEntityとDB Migration（ローカル開発DB・テストDBに適用済み）
+- お題IDをDBで自動採番する整数へ移行。既存のお題とタグの関連を保持（ローカル開発DB・テストDBに適用済み）
 - 管理者専用のお題登録API（お題名・画像・タグの検証、重複防止）
+- 管理者専用のお題登録画面と、登録結果を確認する管理一覧の入口
 - 公開中のお題の一覧・詳細・画像取得APIと、一覧・詳細画面
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト5件
+- Vitest・React Testing Libraryの画面テスト10件
 
-一般ユーザーの登録・メール確認、お題の編集・削除と管理画面、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
+一般ユーザーの登録・メール確認、お題の編集・削除と管理一覧の全機能、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
 
 ## 技術構成
 
@@ -82,6 +84,7 @@ npm --prefix ./frontend run dev
 
 - お題一覧：http://localhost:5174/topics
 - ログイン：http://localhost:5174/login
+- お題管理：http://localhost:5174/admin/topics （管理者のみ）
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
 
 お題一覧・詳細画面はAPIからDB・Azuriteのお題情報と画像を取得します。画面を確認する際はDockerとAPIも起動してください。`/health`はDB・Azuriteの状態を確認しません。
@@ -106,7 +109,7 @@ npm --prefix ./frontend test
 
 `POST /api/admin/topics`は管理者権限を持つログインユーザー専用です。`multipart/form-data`で`Name`（必須・最大50文字）、`Image`（必須・JPG/PNG/WebP・5MB以下）、`Tags`（任意・同じキーを繰り返して最大5個）を送ります。成功時は`201`とお題ID、入力不備は`400`、同名のお題は`409`を返します。画像は非公開の`topic-images` Blobコンテナに保存します。Cookie認証を使うため、先に`GET /api/auth/csrf`で取得したトークンを`X-CSRF-TOKEN`ヘッダーに指定します。
 
-お題登録画面は未実装です。初期管理者の作成手順は[ローカル開発ガイド](docs/local-development.md#初期管理者の作成)を参照してください。
+管理者でログインするとヘッダーの「管理画面」から`/admin/topics`へ進み、「お題を新規登録」で`/admin/topics/new`を開けます。お題名、画像、任意のタグを入力すると、画像の4:3プレビューと項目別のエラーを確認できます。登録後は管理一覧へ戻り、新着のお題を確認できます。管理一覧は現時点では公開中のお題を表示する最小構成で、編集・削除の操作は未実装です。初期管理者の作成手順は[ローカル開発ガイド](docs/local-development.md#初期管理者の作成)を参照してください。
 
 ## ログイン
 
@@ -114,16 +117,20 @@ npm --prefix ./frontend test
 
 ## 公開中のお題を閲覧
 
-`GET /api/topics?page=1`は公開中のお題を新着順・24件ずつ返します。`GET /api/topics/{id}`はお題名・タグなどの詳細、`GET /api/topics/{id}/image`は非公開Blobコンテナ内の画像を返します。削除済みのお題は一覧・詳細・画像から除外します。ログインは不要です。
+`GET /api/topics?page=1`は公開中のお題と登録済みタグを新着順・24件ずつ返します。`GET /api/topics/{id}`はお題名・タグなどの詳細、`GET /api/topics/{id}/image`は非公開Blobコンテナ内の画像を返します。削除済みのお題は一覧・詳細・画像から除外します。ログインは不要です。
 
 フロントエンドの`/topics`と`/topics/{id}`がこれらのAPIを使用します。開発サーバーでは`/api`をローカルAPIへ転送します。レビュー機能が未実装の間は、平均評価を未評価、レビュー件数を0件として表示し、レビュー投稿ボタンは利用不可にしています。
+
+お題一覧のカードでは、お題名の下に登録済みタグを詳細画面と同じ`#タグ名`の形式で表示します。タグがない場合は表示を省略し、画面幅に収まらない場合は折り返します。
+
+お題IDはDBが自動採番する正の整数で、詳細画面のURLは`/topics/1`の形式です。登録APIと一覧・詳細APIもIDをJSONの数値で返します。既存のお題は登録日時順で連番へ移行し、お題名・画像・タグ・削除状態を保持します。旧UUID形式のURLは利用できません。登録失敗や削除によって番号に欠番が生じる場合があります。
 
 ## ディレクトリ構成
 
 ```text
 backend/ReviewOgiri.Api/        API・DB接続基盤
 backend/ReviewOgiri.Api.Tests/  バックエンドテスト
-frontend/                      Reactのお題一覧・詳細画面
+frontend/                      Reactのお題一覧・詳細・登録画面
 docker/postgres/init/          初回DB初期化SQL
 scripts/                       ローカル設定用スクリプト
 docs/                          開発ドキュメント

@@ -6,11 +6,11 @@ using ReviewOgiri.Api.Data;
 namespace ReviewOgiri.Api.Topics;
 
 public sealed record TopicCreationResult(
-    Guid? TopicId,
+    int? TopicId,
     bool IsConflict,
     Dictionary<string, string[]> Errors)
 {
-    public static TopicCreationResult Created(Guid id) => new(id, false, []);
+    public static TopicCreationResult Created(int id) => new(id, false, []);
 
     public static TopicCreationResult Invalid(string field, string message) =>
         new(null, false, new Dictionary<string, string[]> { [field] = [message] });
@@ -85,7 +85,6 @@ public sealed class TopicCreationService(
         var tagsByName = existingTags.ToDictionary(tag => tag.Name, StringComparer.Ordinal);
         var topic = new Topic
         {
-            Id = Guid.NewGuid(),
             Name = name,
             CreatedAt = DateTimeOffset.UtcNow
         };

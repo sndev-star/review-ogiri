@@ -5,6 +5,22 @@ import { LoginPage } from './LoginPage'
 import { TopicListPage } from './TopicListPage'
 import { TopicDetailPage } from './TopicDetailPage'
 import { SiteHeader } from './TopicUI'
+import { AdminTopicListPage } from './AdminTopicListPage'
+import { AdminTopicCreatePage } from './AdminTopicCreatePage'
+
+/** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
+function AdminOnly({ currentUser, authLoading, authError, children }: {
+  currentUser: CurrentUser | null
+  authLoading: boolean
+  authError: boolean
+  children: React.ReactNode
+}) {
+  if (authLoading) return <main className="page-shell"><p className="status-message" role="status">ログイン状態を確認しています…</p></main>
+  if (authError) return <main className="page-shell"><p className="status-message" role="alert">ログイン状態を確認できませんでした。再読み込みしてお試しください。</p></main>
+  if (!currentUser) return <Navigate to="/login" replace />
+  if (!currentUser.isAdmin) return <main className="page-shell not-found"><h1>管理者専用の画面です</h1><Link to="/topics">お題一覧へ戻る →</Link></main>
+  return children
+}
 
 /** 公開画面とログイン画面を切り替え、Cookieの認証状態を表示に反映する。 */
 export default function App() {
@@ -35,6 +51,8 @@ export default function App() {
         <Route path="/topics/:id" element={<TopicDetailPage />} />
         <Route path="/login" element={<LoginPage currentUser={currentUser} authLoading={authLoading}
           authError={authError} onLogin={setCurrentUser} />} />
+        <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage /></AdminOnly>} />
+        <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage /></AdminOnly>} />
         <Route path="*" element={<Navigate to="/topics" replace />} />
       </Routes>
       <footer className="site-footer">

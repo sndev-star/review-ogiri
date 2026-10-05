@@ -36,6 +36,8 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
 
         builder.Entity<Topic>(entity =>
         {
+            // 同時登録でもIDが重複しないよう、連番の採番はDBに任せる。
+            entity.Property(topic => topic.Id).UseIdentityByDefaultColumn();
             entity.Property(topic => topic.Name).HasMaxLength(50).IsRequired();
             // 削除済みのお題名は再利用できるよう、公開中のお題だけで重複を防ぐ。
             entity.HasIndex(topic => topic.Name).IsUnique().HasFilter("\"DeletedAt\" IS NULL");

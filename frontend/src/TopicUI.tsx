@@ -33,6 +33,7 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
         </Link>
         <nav aria-label="メインナビゲーション">
           <Link className="nav-link" to="/topics" aria-current={location.pathname.startsWith('/topics') ? 'page' : undefined}>お題一覧</Link>
+          {!authLoading && currentUser?.isAdmin && <Link className="nav-link" to="/admin/topics" aria-current={location.pathname.startsWith('/admin/topics') ? 'page' : undefined}>管理画面</Link>}
           {!authLoading && (currentUser
             ? <span className="account-nav"><span className="account-name">{currentUser.displayName}</span>
               <button type="button" onClick={handleLogout} disabled={signingOut}>{signingOut ? 'ログアウト中…' : 'ログアウト'}</button></span>
@@ -71,24 +72,26 @@ export function TopicCard({ topic }: { topic: TopicSummary }) {
       <div className="topic-card-body">
         <span className="card-label">TOPIC</span>
         <h2>{topic.name}</h2>
+        {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
         <Rating value={topic.averageRating} count={topic.reviewCount} />
       </div>
     </Link>
   )
 }
 
-function PageLink({ page, children, current = false }: {
+function PageLink({ page, children, current = false, basePath }: {
   page: number
   children: ReactNode
   current?: boolean
+  basePath: string
 }) {
   return (
-    <Link className={'page-link' + (current ? ' is-current' : '')} to={'/topics?page=' + page}
+    <Link className={'page-link' + (current ? ' is-current' : '')} to={basePath + '?page=' + page}
       aria-current={current ? 'page' : undefined}>{children}</Link>
   )
 }
 
-export function Pagination({ current, total }: { current: number; total: number }) {
+export function Pagination({ current, total, basePath = '/topics' }: { current: number; total: number; basePath?: string }) {
   if (total <= 1) return null
 
   const start = Math.max(1, Math.min(current - 2, total - 4))
@@ -96,12 +99,12 @@ export function Pagination({ current, total }: { current: number; total: number 
 
   return (
     <nav className="pagination" aria-label="お題一覧のページ">
-      {current > 1 ? <PageLink page={current - 1}>← 前へ</PageLink> : <span className="page-link is-disabled">← 前へ</span>}
+      {current > 1 ? <PageLink page={current - 1} basePath={basePath}>← 前へ</PageLink> : <span className="page-link is-disabled">← 前へ</span>}
       <span className="page-numbers">
-        {pages.map(page => <PageLink key={page} page={page} current={page === current}>{page}</PageLink>)}
+        {pages.map(page => <PageLink key={page} page={page} current={page === current} basePath={basePath}>{page}</PageLink>)}
       </span>
       <span className="page-position">{current} / {total}</span>
-      {current < total ? <PageLink page={current + 1}>次へ →</PageLink> : <span className="page-link is-disabled">次へ →</span>}
+      {current < total ? <PageLink page={current + 1} basePath={basePath}>次へ →</PageLink> : <span className="page-link is-disabled">次へ →</span>}
     </nav>
   )
 }

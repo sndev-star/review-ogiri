@@ -30,6 +30,20 @@ dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project 
 
 IdentityのMigrationは管理者ロールの種類だけを登録します。お題・タグのMigrationは空のテーブルを作成し、初期データは投入しません。管理者アカウントや初期パスワードも自動作成しません。ユーザー登録・ログイン・一般ユーザーのメール確認は未実装です。
 
+### お題IDの連番化
+
+`20261005070648_UseSequentialTopicIds`は2026年10月5日にローカル開発DBとテストDBへ適用済みです。既存のお題を登録日時順で1から採番し、`TopicTags.TopicId`も同じ番号へ更新します。お題の内容、Blobの保存名、タグ、登録日時、削除状態は保持します。新規登録ではDBのIdentity列が続きの番号を発行します。
+
+別の環境でこのMigrationを適用する際は、APIを停止して接続先を確認し、先にDBバックアップを取得してください。ローカル開発DBの例です。バックアップには認証情報も含まれるため、Gitには登録せず管理してください。
+
+```powershell
+docker compose exec -T postgres pg_dump -U review_ogiri_user -d review_ogiri -Fc -f /tmp/review-ogiri-before-topic-ids.dump
+docker compose cp postgres:/tmp/review-ogiri-before-topic-ids.dump "$env:TEMP/review-ogiri-before-topic-ids.dump"
+dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project ./backend/ReviewOgiri.Api
+```
+
+元のUUIDは連番から復元できないため、このMigrationの`Down`による巻き戻しは拒否します。元のUUIDへ戻す必要がある場合は、適用前のバックアップを復元してください。旧UUID形式のURLも移行後は利用できません。
+
 ## 初期管理者の作成
 
 Migrationを適用した開発DBに、運営者が所有するメールアドレスを確認してから管理者を作成します。APIを起動していない対話型PowerShellで、リポジトリ直下から実行します。
@@ -42,6 +56,6 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --create
 
 パスワードをコマンド引数、環境変数、設定ファイル、ログには記載しないでください。Identityの`UserManager`がハッシュ化して保存します。既に管理者がいる場合、追加の管理者は作成されません。失敗時は終了コード1を返し、ユーザーとロールを途中まで保存しません。このコマンドはHTTPのAPIを起動しません。
 
-本番環境では開発用の`--launch-profile http`を使わず、配置したAPIのDLLに`--create-initial-admin`を渡します。接続先DBと実行権限を確認した運営者だけが対話型端末から実行してください。DB接続設定は本番環境の安全な設定管理から渡し、コマンドは接続文字列やパスワードを出力しません。ログイン画面は利用できますが、お題登録画面はまだありません。
+本番環境では開発用の`--launch-profile http`を使わず、配置したAPIのDLLに`--create-initial-admin`を渡します。接続先DBと実行権限を確認した運営者だけが対話型端末から実行してください。DB接続設定は本番環境の安全な設定管理から渡し、コマンドは接続文字列やパスワードを出力しません。作成後は`/login`からログインし、管理画面の`/admin/topics/new`でお題を登録できます。
 
 停止は`docker compose stop`、再開は`docker compose start`です。`docker compose down`では保存データが残ります。`docker compose down -v`は保存データも削除するため、通常は使用しません。既存Volumeのパスワードは`.env`を書き換えるだけでは変更できません。

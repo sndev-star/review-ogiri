@@ -21,6 +21,7 @@ using ReviewOgiri.Api.Topics;
 
 namespace ReviewOgiri.Api.Tests;
 
+[Collection("Topic database")]
 public class AdminTopicCreationTests
 {
     private const string Endpoint = "/api/admin/topics";
@@ -95,7 +96,8 @@ public class AdminTopicCreationTests
             using var created = await PostAsync(client, $" {name} ", "Admin", tags: tagNames);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
-            var id = body.RootElement.GetProperty("id").GetGuid();
+            var id = body.RootElement.GetProperty("id").GetInt32();
+            Assert.True(id > 0);
 
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
@@ -107,6 +109,8 @@ public class AdminTopicCreationTests
 
             using var second = await PostAsync(client, secondName, "Admin", tags: [tagNames[0]]);
             Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+            using var secondBody = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+            Assert.True(secondBody.RootElement.GetProperty("id").GetInt32() > id);
             Assert.Equal(1, await db.Tags.CountAsync(tag => tag.Name == tagNames[0]));
 
             using var duplicate = await PostAsync(client, name, "Admin");

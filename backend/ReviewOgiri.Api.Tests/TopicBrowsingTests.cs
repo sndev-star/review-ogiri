@@ -13,6 +13,8 @@ using ReviewOgiri.Api.Topics;
 
 namespace ReviewOgiri.Api.Tests;
 
+// 一覧の件数・ページングに別クラスの登録が混ざらないよう、同じDBのお題テストを直列化する。
+[Collection("Topic database")]
 public class TopicBrowsingTests
 {
     [Fact(DisplayName = "お題一覧は公開中のお題を新着順で24件ずつ返す")]
@@ -22,6 +24,8 @@ public class TopicBrowsingTests
         var topics = Enumerable.Range(0, 25).Select(index => NewTopic(index)).ToArray();
         var deleted = NewTopic(99);
         deleted.DeletedAt = DateTimeOffset.UtcNow;
+        var tag = new Tag { Id = Guid.NewGuid(), Name = "一覧タグ-" + Guid.NewGuid().ToString("N") };
+        topics[24].TopicTags.Add(new TopicTag { Topic = topics[24], Tag = tag });
 
         await SeedAsync(app, [.. topics, deleted]);
         try
@@ -35,8 +39,10 @@ public class TopicBrowsingTests
             Assert.Equal(25, first.TotalCount);
             Assert.Equal(24, first.Items.Count);
             Assert.Equal(topics[24].Id, first.Items[0].Id);
+            Assert.Equal(new[] { tag.Name }, first.Items[0].Tags);
             Assert.Single(second.Items);
             Assert.Equal(topics[0].Id, second.Items[0].Id);
+            Assert.Empty(second.Items[0].Tags);
             Assert.DoesNotContain(first.Items, item => item.Id == deleted.Id);
             Assert.All(first.Items, item =>
             {
@@ -47,6 +53,9 @@ public class TopicBrowsingTests
         finally
         {
             await DeleteAsync(app, [.. topics, deleted]);
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            await db.Tags.Where(value => value.Id == tag.Id).ExecuteDeleteAsync();
         }
     }
 
@@ -90,7 +99,6 @@ public class TopicBrowsingTests
 
     private static Topic NewTopic(int index) => new()
     {
-        Id = Guid.NewGuid(),
         Name = "閲覧テスト-" + index + "-" + Guid.NewGuid().ToString("N"),
         ImageBlobName = Guid.NewGuid().ToString("N") + ".png",
         CreatedAt = DateTimeOffset.UtcNow.AddMinutes(index)

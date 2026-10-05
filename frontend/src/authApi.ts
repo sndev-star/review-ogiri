@@ -5,7 +5,7 @@ export type CurrentUser = {
   isAdmin: boolean
 }
 
-async function getCsrfToken(): Promise<string> {
+export async function getCsrfToken(): Promise<string> {
   const response = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
   if (!response.ok) throw new Error('CSRF token request failed')
   const body = (await response.json()) as { token: string }

@@ -1,7 +1,8 @@
 export type TopicSummary = {
-  id: string
+  id: number
   name: string
   imageUrl: string
+  tags: string[]
   createdAt: string
   averageRating: number | null
   reviewCount: number
@@ -14,7 +15,7 @@ export type TopicPage = {
   totalCount: number
 }
 
-export type TopicDetail = TopicSummary & { tags: string[] }
+export type TopicDetail = TopicSummary
 
 async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`)

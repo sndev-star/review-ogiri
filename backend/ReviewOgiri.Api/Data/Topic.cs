@@ -3,7 +3,7 @@ namespace ReviewOgiri.Api.Data;
 /// <summary>管理者が登録するレビュー対象。</summary>
 public class Topic
 {
-    public Guid Id { get; set; }
+    public int Id { get; set; }
 
     public string Name { get; set; } = string.Empty;
 
