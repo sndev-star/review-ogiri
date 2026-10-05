@@ -16,18 +16,25 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [unconfirmed, setUnconfirmed] = useState(false)
 
   if (currentUser) return <Navigate to="/topics" replace />
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
+    setUnconfirmed(false)
     setSubmitting(true)
     try {
       const user = await login(email, password)
       onLogin(user)
       navigate('/topics', { replace: true })
     } catch (cause) {
+      if (cause instanceof Error && cause.message === 'EMAIL_UNCONFIRMED') {
+        setUnconfirmed(true)
+        setError('メールアドレスの確認が必要です。確認リンクを開いてからログインしてください。')
+        return
+      }
       setError(cause instanceof Error && cause.message === 'INVALID_CREDENTIALS'
         ? 'メールアドレスまたはパスワードが正しくありません。'
         : 'ログインできませんでした。時間をおいて再度お試しください。')
@@ -40,11 +47,12 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
     <main className="page-shell auth-shell">
       <section className="auth-card" aria-labelledby="login-title">
         <p className="eyebrow">WELCOME BACK</p>
-        <h1 id="login-title">ログイン</h1>
+        <h1 id="login-title" className="page-title">ログイン</h1>
         <p className="auth-copy">登録済みのメールアドレスとパスワードを入力してください。</p>
         {authLoading && <p role="status">ログイン状態を確認しています…</p>}
         {authError && <p className="form-notice" role="alert">ログイン状態を確認できませんでした。ログインをお試しください。</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
+        {unconfirmed && <Link className="confirmation-link" to="/verify-email" state={{ email: email.trim() }}>確認リンクを再発行する</Link>}
         <form onSubmit={handleSubmit}>
           <label htmlFor="login-email">メールアドレス</label>
           <input id="login-email" type="email" autoComplete="username" required maxLength={254}
@@ -56,6 +64,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
             {submitting ? 'ログイン中…' : 'ログインする'}
           </button>
         </form>
+        <p className="auth-alternative">アカウントをお持ちでない方は<br /><Link to="/register">新規登録</Link></p>
         <Link className="auth-back" to="/topics">← お題一覧へ戻る</Link>
       </section>
     </main>

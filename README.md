@@ -4,10 +4,10 @@
 
 ## 現在の状態
 
-管理者によるお題登録画面と公開画面まで実装した段階です。
+管理者によるお題登録・公開画面と、一般ユーザーの登録・ローカルでのメール確認まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト13件
+- APIの起動確認用`/health`とxUnitテスト19件
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 初期管理者を対話型端末から一度だけ作成する専用コマンド
@@ -19,9 +19,9 @@
 - 公開中のお題の一覧・詳細・画像取得APIと、一覧・詳細画面
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト10件
+- Vitest・React Testing Libraryの画面テスト16件
 
-一般ユーザーの登録・メール確認、お題の編集・削除と管理一覧の全機能、レビュー投稿・閲覧、リアクションは未実装です。本番向けのReact同梱配信、GitHub Actionsも未設定です。
+実際の確認メール送信、お題の編集・削除と管理一覧の全機能、レビュー投稿・閲覧、リアクションは未実装です。利用規約・プライバシーポリシーはリンク先のみ用意し、本文は後日追加します。本番向けのReact同梱配信、GitHub Actionsも未設定です。
 
 ## 技術構成
 
@@ -33,7 +33,7 @@
 | 画像保存 | Azure Blob Storage SDK / ローカルはAzurite |
 | テスト | xUnit / WebApplicationFactory / Vitest / React Testing Library |
 | 開発環境 | Docker Compose / Node.js / npm / Git |
-| 今後導入 | 一般ユーザー登録・メール確認 / GitHub / GitHub Actions |
+| 今後導入 | 確認メール送信 / GitHub / GitHub Actions |
 
 本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。本番環境の設定・デプロイは未実施です。
 
@@ -84,6 +84,7 @@ npm --prefix ./frontend run dev
 
 - お題一覧：http://localhost:5174/topics
 - ログイン：http://localhost:5174/login
+- 新規登録：http://localhost:5174/register
 - お題管理：http://localhost:5174/admin/topics （管理者のみ）
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
 
@@ -114,6 +115,16 @@ npm --prefix ./frontend test
 ## ログイン
 
 `/login`から、メール確認済みのユーザーがログインできます。初期管理者は専用コマンドで作成し、メール確認済みとして登録します。`POST /api/auth/login`は成功時にHTTP OnlyのCookieを発行し、認証失敗時は`401`を返します。`GET /api/auth/me`で現在のユーザーを取得し、`POST /api/auth/logout`でログアウトします。ログインとログアウトにも`GET /api/auth/csrf`のトークンが必要です。パスワードの誤入力はIdentityのロックアウトに記録します。
+
+## 一般ユーザーの新規登録とメール確認
+
+`/register`でユーザー名（前後の空白を除き1〜30文字・重複可）、メールアドレス（重複不可・大文字小文字を区別しない）、パスワード（8〜64文字・文字種の条件なし）と確認欄、規約への同意を入力します。項目別エラー、パスワード表示切り替え、二重送信防止に対応しています。利用規約・プライバシーポリシーは`/terms`・`/privacy`の空ページへリンクします。
+
+現段階ではメールを送信しません。APIがDevelopment環境でlocalhost向けに動作している場合だけ、新規登録後の`/verify-email`にローカル開発用の確認リンクを表示します。リンクを開いて確認が成功すると、ログインできるようになります。確認だけでは自動ログインしません。実際にメールを受け取れるかは未検証です。
+
+確認リンクはIdentityの標準トークンを使い、24時間有効・一度だけ使用できます。再発行は同じアドレスで60秒間隔に制限し、再発行すると以前のリンクは無効になります。間隔の管理はAPIプロセス内のキャッシュなので、API再起動時にはリセットされます。未確認のユーザーが正しいパスワードでログインした場合、確認が必要な案内と再発行へのリンクを表示します。
+
+`POST /api/auth/register`、`POST /api/auth/resend-confirmation`、`POST /api/auth/confirm-email`はCSRFトークンが必要です。登録・再発行・確認の合計でIPごとに1分10回に制限します。確認トークンはURLのフラグメントで受け取り、POST本文で送って履歴から除きます。本番環境や外部ホスト向けの登録・再発行は、メール送信基盤が未設定のため`503`を返し、ユーザーの新規保存や確認URLの公開は行いません。
 
 ## 公開中のお題を閲覧
 

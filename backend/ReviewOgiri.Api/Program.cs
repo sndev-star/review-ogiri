@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ReviewOgiri.Api.Authorization;
 using ReviewOgiri.Api.Data;
 using ReviewOgiri.Api.Topics;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +26,20 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     })
     .AddEntityFrameworkStores<ReviewOgiriDbContext>()
     .AddDefaultTokenProviders();
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromHours(24));
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ConfirmationCooldown>();
+builder.Services.AddScoped<RegistrationService>();
+// 登録・確認の大量リクエストをIP単位で抑える。プロキシを導入する際は転送元の設定を見直す。
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("registration", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -131,6 +146,7 @@ if (args.Contains("--create-initial-admin"))
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // 起動確認用。ここではDB・Blobの状態まで検証しない。
 app.MapHealthChecks("/health");

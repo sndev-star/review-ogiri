@@ -29,7 +29,10 @@ export async function login(email: string, password: string): Promise<CurrentUse
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
     body: JSON.stringify({ email, password }),
   })
-  if (response.status === 401) throw new Error('INVALID_CREDENTIALS')
+  if (response.status === 401) {
+    const body = await response.json() as { code?: string } | null
+    throw new Error(body?.code === 'EMAIL_UNCONFIRMED' ? 'EMAIL_UNCONFIRMED' : 'INVALID_CREDENTIALS')
+  }
   if (!response.ok) throw new Error('Login request failed')
   return (await response.json()) as CurrentUser
 }

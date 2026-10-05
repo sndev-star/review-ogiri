@@ -37,7 +37,8 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
           {!authLoading && (currentUser
             ? <span className="account-nav"><span className="account-name">{currentUser.displayName}</span>
               <button type="button" onClick={handleLogout} disabled={signingOut}>{signingOut ? 'ログアウト中…' : 'ログアウト'}</button></span>
-            : <Link className="nav-link" to="/login" aria-current={location.pathname === '/login' ? 'page' : undefined}>ログイン</Link>)}
+            : <><Link className="nav-link" to="/login" aria-current={location.pathname === '/login' ? 'page' : undefined}>ログイン</Link>
+              <Link className="nav-link" to="/register" aria-current={location.pathname === '/register' ? 'page' : undefined}>新規登録</Link></>)}
         </nav>
       </div>
       {logoutError && <p className="header-error" role="alert">ログアウトできませんでした。再度お試しください。</p>}

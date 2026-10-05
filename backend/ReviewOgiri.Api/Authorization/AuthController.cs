@@ -50,7 +50,16 @@ public sealed class AuthController(
         if (user is null || user.DeletedAt is not null)
             return Unauthorized(new { message = "メールアドレスまたはパスワードが正しくありません。" });
 
-        // 失敗回数をIdentityに記録し、メール未確認・ロック中も同じ応答にする。
+        // 未確認であることは正しいパスワードの持ち主だけに伝える。
+        // CheckPasswordAsync単独では失敗回数を記録しないため、未確認ユーザーの誤入力も記録する。
+        if (!user.EmailConfirmed && !await users.IsLockedOutAsync(user))
+        {
+            if (await users.CheckPasswordAsync(user, request.Password))
+                return Unauthorized(new { code = "EMAIL_UNCONFIRMED", message = "メールアドレスの確認が必要です。" });
+            await users.AccessFailedAsync(user);
+            return Unauthorized(new { message = "メールアドレスまたはパスワードが正しくありません。" });
+        }
+        // 確認済みユーザーの失敗回数とロックアウトはIdentityに任せる。
         var result = await signIn.PasswordSignInAsync(user, request.Password,
             isPersistent: false, lockoutOnFailure: true);
         if (!result.Succeeded)

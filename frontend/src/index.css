@@ -102,7 +102,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 .auth-shell { display: flex; align-items: flex-start; justify-content: center; padding-top: 70px; }
 .auth-card { width: min(100%, 460px); padding: 38px; border: 1px solid #e8e3da; border-radius: 12px; background: #fff; box-shadow: 0 12px 40px rgba(42, 35, 25, .05); }
-.auth-card h1 { margin-bottom: 12px; font-size: 34px; letter-spacing: -.05em; }
+.auth-card h1 { margin-bottom: 12px; letter-spacing: -.05em; }
 .auth-copy { margin-bottom: 30px; color: #777a73; font-size: 13px; line-height: 1.7; }
 .auth-card form { display: flex; flex-direction: column; }
 .auth-card label { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
@@ -115,6 +115,26 @@ h1, h2, h3, p { margin-top: 0; }
 .form-error, .form-notice { padding: 11px 13px; border-radius: 6px; font-size: 13px; line-height: 1.6; }
 .form-error { color: #943625; background: #fff1ec; }
 .form-notice { color: #6d6040; background: #f9f3df; }
+
+.registration-card { width: min(100%, 540px); }
+.registration-card fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.registration-field { margin-bottom: 24px; }
+.registration-field label { display: block; }
+.registration-field input { margin-bottom: 0; }
+.registration-field input[aria-invalid="true"] { border-color: #a33b2d; }
+.password-input { position: relative; }
+.password-input input { padding-right: 52px; }
+.password-input button { position: absolute; right: 2px; top: 2px; width: 44px; min-height: 42px; border: 0; border-radius: 4px; background: transparent; color: #74766e; display: grid; place-items: center; cursor: pointer; }
+.registration-field .policy-consent { display: flex; align-items: flex-start; gap: 10px; line-height: 1.8; font-weight: 400; cursor: pointer; }
+.policy-consent input { width: 22px; min-width: 22px; min-height: 22px; height: 22px; margin: 1px 0 0; accent-color: #dc6842; }
+.policy-consent a, .auth-alternative a, .confirmation-link { color: #bf5735; text-decoration: underline; text-underline-offset: 3px; }
+.registration-card .auth-submit { width: 100%; }
+.auth-alternative { margin: 28px 0 0; text-align: center; font-size: 13px; line-height: 2; color: #777a73; }
+.auth-alternative a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 700; }
+.confirmation-link { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 12px; font-size: 13px; }
+.form-notice p { margin-bottom: 8px; }
+.footer-policy-links { max-width: 1380px; margin: auto; padding: 0 36px 22px; display: flex; flex-wrap: wrap; gap: 22px; }
+.footer-policy-links a { min-height: 44px; display: inline-flex; align-items: center; font-size: 12px; }
 
 .admin-shell { padding-top: 65px; }
 .admin-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
@@ -213,6 +233,7 @@ h1, h2, h3, p { margin-top: 0; }
   .page-position { display: inline; }
   .section-heading h2 { font-size: 22px; }
   .site-footer > div { padding-left: 17px; padding-right: 17px; flex-direction: column; align-items: start; gap: 5px; }
+  .footer-policy-links { padding-left: 17px; padding-right: 17px; }
   .admin-shell { padding-top: 35px; }
   .admin-heading { align-items: start; flex-direction: column; gap: 18px; }
   .topic-form { padding: 22px 16px; }

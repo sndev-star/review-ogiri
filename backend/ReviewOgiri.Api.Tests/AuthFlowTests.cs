@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using ReviewOgiri.Api.Authorization;
 using ReviewOgiri.Api.Data;
@@ -99,6 +100,8 @@ public class AuthFlowTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
+            // テストホストからWindowsイベントログへ書き込まない。
+            builder.ConfigureLogging(logging => logging.ClearProviders());
             builder.ConfigureAppConfiguration((_, configuration) =>
             {
                 var connectionString = configuration.Build().GetConnectionString("TestConnection")
