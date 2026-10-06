@@ -86,6 +86,7 @@ builder.Services.AddScoped<ITopicImageStore>(provider =>
     new BlobTopicImageStore(provider.GetRequiredService<BlobServiceClient>(), "topic-images"));
 builder.Services.AddScoped<TopicCreationService>();
 builder.Services.AddScoped<ReviewCreationService>();
+builder.Services.AddScoped<ReviewUpdateService>();
 builder.Services.AddScoped<InitialAdminCreator>();
 
 // 通常起動やテスト実行でDB・Blobを初期化しないよう、専用引数と開発環境に限定する。

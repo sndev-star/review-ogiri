@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type { CurrentUser } from './authApi'
 import { getTopic, type TopicDetail } from './topicsApi'
-import { createReview, getMyReviewId, ReviewApiError, type ReviewFields } from './reviewsApi'
+import { createReview, getMyReviewId, updateReview, ReviewApiError, type ReviewFields, type ReviewDetail } from './reviewsApi'
 
 type LeaveGuardChange = (guard: (() => boolean) | null) => void
 type Props = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean; onLeaveGuardChange: LeaveGuardChange }
@@ -35,7 +35,7 @@ function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuar
       : topic === null || !/^[1-9]\d*$/.test(id) ? <div className="not-found"><p>お題が見つかりません。</p><Link to="/topics">お題一覧へ戻る →</Link></div>
         : topic === undefined ? <p className="status-message" role="status">お題を読み込んでいます…</p>
           : <><ReviewTopic topic={topic} />{mine !== null
-            ? <div className="form-notice"><p>このお題には投稿済みです。レビューの編集機能は準備中です。</p><Link to={`/reviews/${mine}`}>投稿したレビューを見る →</Link></div>
+            ? <div className="form-notice"><p>このお題には投稿済みです。</p><Link to={`/reviews/${mine}/edit`}>レビューを編集する</Link><br /><Link to={`/reviews/${mine}`}>投稿したレビューを見る →</Link></div>
             : <ReviewForm topic={topic} onLeaveGuardChange={onLeaveGuardChange} />}</>}
   </main>
 }
@@ -44,20 +44,22 @@ export function ReviewTopic({ topic }: { topic: { id: number; name: string; imag
   return <div className="review-topic"><img src={topic.imageUrl} alt={topic.name + 'のお題画像'} /><div><p className="eyebrow">TOPIC</p><h2><Link to={`/topics/${topic.id}`}>{topic.name}</Link></h2></div></div>
 }
 
-/** 投稿中は入力と二重送信を止め、失敗時には内容を残す。 */
-function ReviewForm({ topic, onLeaveGuardChange }: { topic: TopicDetail; onLeaveGuardChange: LeaveGuardChange }) {
+/** 投稿・編集の入力検証と離脱確認を共用し、保存中の二重送信を防ぐ。 */
+export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<TopicDetail, 'id' | 'name' | 'imageUrl'>; onLeaveGuardChange: LeaveGuardChange; review?: ReviewDetail }) {
   const navigate = useNavigate()
-  const [rating, setRating] = useState(0)
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [rating, setRating] = useState(review?.rating ?? 0)
+  const [title, setTitle] = useState(review?.title ?? '')
+  const [body, setBody] = useState(review?.body ?? '')
   const [errors, setErrors] = useState<Partial<Record<ReviewFields, string>>>({})
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [expired, setExpired] = useState(false)
   const [conflictId, setConflictId] = useState<number | null>(null)
+  const [editConflict, setEditConflict] = useState(false)
   const sending = useRef(false)
   const saved = useRef(false)
-  const dirty = rating !== 0 || title !== '' || body !== ''
+  const dirty = rating !== (review?.rating ?? 0) || title !== (review?.title ?? '') || body !== (review?.body ?? '')
+  const returnPath = review ? `/reviews/${review.id}/edit` : `/topics/${topic.id}/reviews/new`
   // SPA内の遷移と、再読み込み・タブを閉じる操作の両方で入力喪失を確認する。
   const blocker = useBlocker(() => dirty && !saved.current)
   useEffect(() => {
@@ -80,7 +82,7 @@ function ReviewForm({ topic, onLeaveGuardChange }: { topic: TopicDetail; onLeave
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (sending.current) return
+    if (sending.current || expired || conflictId !== null || editConflict || (review && !dirty)) return
     const next: Partial<Record<ReviewFields, string>> = {}
     if (!rating) next.Rating = '星評価を選択してください'
     if (!title.trim()) next.Title = 'タイトルを入力してください。'
@@ -91,21 +93,26 @@ function ReviewForm({ topic, onLeaveGuardChange }: { topic: TopicDetail; onLeave
     if (Object.keys(next).length) return
     sending.current = true; setSubmitting(true)
     try {
-      const reviewId = await createReview(topic.id, { rating, title: title.trim(), body: body.trim() })
+      const input = { rating, title: title.trim(), body: body.trim() }
+      let reviewId: number
+      if (review) { await updateReview(review.id, input, review.updatedAt); reviewId = review.id }
+      else reviewId = await createReview(topic.id, input)
       saved.current = true
-      navigate(`/reviews/${reviewId}`, { replace: true, state: { created: true } })
+      navigate(`/reviews/${reviewId}`, { replace: true, state: review ? { updated: true } : { created: true } })
     } catch (cause) {
       if (cause instanceof ReviewApiError) {
         setErrors(cause.fieldErrors)
         if (cause.status === 401) { setExpired(true); setMessage('ログインが切れました。再度ログインしてください。') }
-        else if (cause.status === 404) setMessage('お題が削除された可能性があります。お題一覧をご確認ください。')
+        else if (cause.status === 403) setMessage('このレビューを編集する権限がありません。')
+        else if (cause.status === 404) setMessage(review ? 'レビューまたはお題が削除された可能性があります。' : 'お題が削除された可能性があります。お題一覧をご確認ください。')
+        else if (cause.status === 409 && review) { setEditConflict(true); setMessage('別の画面で更新されています。入力内容を確認してから再読み込みしてください。変更内容は保存されていません。') }
         else if (cause.status === 409) {
           setMessage('このお題には投稿済みです。入力内容は保存されていません。')
           // 別タブの投稿と競合した場合も、既存レビューを上書きせず閲覧へ案内する。
           const mine = await getMyReviewId(topic.id).catch(() => null)
           setConflictId(mine)
-        } else setMessage(Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : '投稿できませんでした。時間をおいて再度お試しください。')
-      } else setMessage('投稿できませんでした。通信状態を確認して再度お試しください。')
+        } else setMessage(Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : `${review ? '保存' : '投稿'}できませんでした。時間をおいて再度お試しください。`)
+      } else setMessage(`${review ? '保存' : '投稿'}できませんでした。通信状態を確認して再度お試しください。`)
     } finally { sending.current = false; setSubmitting(false) }
   }
 
@@ -136,13 +143,14 @@ function ReviewForm({ topic, onLeaveGuardChange }: { topic: TopicDetail; onLeave
         <p className="field-error" id="body-error" role={errors.Body ? 'alert' : undefined}>{errors.Body}</p>
       </div>
     </fieldset>
-    <p className="field-help">前後の空白は投稿時に取り除きます。1つのお題に投稿できるレビューは1件です。</p>
+    <p className="field-help">前後の空白は保存時に取り除きます。1つのお題に投稿できるレビューは1件です。</p>
     {message && <p className="form-error" role="alert">{message}</p>}
-    {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: `/topics/${topic.id}/reviews/new`, reauthenticate: true }}>再ログインする</Link>}
+    {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: returnPath, reauthenticate: true }}>再ログインする</Link>}
+    {editConflict && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。最新のレビューを読み込みますか？')) window.location.reload() }}>最新のレビューを再読み込み</button>}
     {conflictId !== null && <Link className="confirmation-link" to={`/reviews/${conflictId}`}>投稿したレビューを見る →</Link>}
     <div className="topic-form-actions">
-      <Link className="admin-cancel-link" to={`/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
-      <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null}>{submitting ? '投稿中…' : 'レビューを投稿する'}</button>
+      <Link className="admin-cancel-link" to={review ? `/reviews/${review.id}` : `/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
+      <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null || editConflict || Boolean(review && !dirty)}>{submitting ? (review ? '保存中…' : '投稿中…') : (review ? '変更を保存する' : 'レビューを投稿する')}</button>
     </div>
   </form>
 }

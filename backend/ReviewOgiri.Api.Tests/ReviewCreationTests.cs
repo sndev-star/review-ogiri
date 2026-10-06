@@ -255,6 +255,114 @@ public class ReviewCreationTests
         }
     }
 
+    [Theory(DisplayName = "本人はレビューを編集でき、投稿日・投稿者・お題を保持し、集計も更新される")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Update_PreservesIdentityAndUpdatesContent(bool admin)
+    {
+        await using var session = await Session.CreateAsync(admin);
+        using var post = await session.PostAsync(ValidInput());
+        var created = (await post.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        using var update = await session.PutAsync(created.Id, new {
+            rating = 5, title = " 改訂版 ", body = " 本文\n続き ", expectedUpdatedAt = (DateTimeOffset?)null,
+            authorId = "another", topicId = int.MaxValue, createdAt = DateTimeOffset.MinValue
+        });
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+        var detail = (await session.Client.GetFromJsonAsync<ReviewDetailResponse>($"/api/reviews/{created.Id}"))!;
+        Assert.Equal("改訂版", detail.Title);
+        Assert.Equal("本文\n続き", detail.Body);
+        Assert.Equal(5, detail.Rating);
+        Assert.Equal(created.CreatedAt, detail.CreatedAt);
+        Assert.NotNull(detail.UpdatedAt);
+        Assert.Equal(created.TopicId, detail.TopicId);
+        using var scope = session.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        Assert.Equal(session.AuthorId, (await db.Reviews.SingleAsync(review => review.Id == created.Id)).AuthorId);
+        var topic = (await session.Client.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{session.TopicId}"))!;
+        Assert.Equal(5d, topic.AverageRating);
+        Assert.Equal(1, topic.ReviewCount);
+        // DBから読んだ精度の更新日時を再送し、2回目も保存できることを確認する。
+        using var second = await session.PutAsync(created.Id, new { rating = 4, title = "再改訂", body = "本文", expectedUpdatedAt = detail.UpdatedAt?.ToOffset(TimeSpan.FromHours(9)) });
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+    }
+
+    [Fact(DisplayName = "編集は未認証・CSRF不備・他人の投稿・退会・未確認・非公開を拒否する")]
+    public async Task Update_EnforcesOwnershipAndPublication()
+    {
+        await using var owner = await Session.CreateAsync();
+        await using var otherAdmin = await Session.CreateAsync(admin: true);
+        using var post = await owner.PostAsync(ValidInput());
+        var created = (await post.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        var input = new { rating = 5, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null };
+        var endpoint = $"/api/reviews/{created.Id}";
+        using var anonymous = owner.App.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync(endpoint, input)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Client.PutAsJsonAsync(endpoint, input)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsync(created.Id, input, "invalid-csrf")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherAdmin.PutAsync(created.Id, input)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsync(int.MaxValue, input)).StatusCode);
+        using var scope = owner.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        var author = await db.Users.SingleAsync(user => user.Id == owner.AuthorId);
+        author.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.PutAsync(created.Id, input)).StatusCode);
+        author.DeletedAt = null; author.EmailConfirmed = false;
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.PutAsync(created.Id, input)).StatusCode);
+        author.EmailConfirmed = true;
+        var topic = await db.Topics.SingleAsync(value => value.Id == owner.TopicId);
+        topic.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsync(created.Id, input)).StatusCode);
+        var unchanged = await db.Reviews.IgnoreQueryFilters().SingleAsync(review => review.Id == created.Id);
+        Assert.Equal("タイトル", unchanged.Title);
+        Assert.Null(unchanged.UpdatedAt);
+    }
+
+    [Fact(DisplayName = "編集の不正入力は保存せず、空白除去後の文字数上限を受け付ける")]
+    public async Task Update_ValidatesInput()
+    {
+        await using var session = await Session.CreateAsync();
+        using var post = await session.PostAsync(ValidInput());
+        var created = (await post.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        foreach (var input in new object[] {
+            new {}, new { rating = 3, title = "変更", body = "変更" },
+            new { rating = 1.5, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null },
+            new { rating = 6, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null },
+            new { rating = 3, title = "　 \n", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null },
+            new { rating = 3, title = new string('あ', 51), body = "変更", expectedUpdatedAt = (DateTimeOffset?)null },
+            new { rating = 3, title = "変更", body = "　 \n", expectedUpdatedAt = (DateTimeOffset?)null },
+            new { rating = 3, title = "変更", body = new string('あ', 3001), expectedUpdatedAt = (DateTimeOffset?)null }
+        }) Assert.Equal(HttpStatusCode.BadRequest, (await session.PutAsync(created.Id, input)).StatusCode);
+        var unchanged = (await session.Client.GetFromJsonAsync<ReviewDetailResponse>($"/api/reviews/{created.Id}"))!;
+        Assert.Equal(created.Title, unchanged.Title);
+        Assert.Null(unchanged.UpdatedAt);
+        using var valid = await session.PutAsync(created.Id, new {
+            rating = 1, title = " " + new string('あ', 50) + " ", body = " " + new string('い', 3000) + " ", expectedUpdatedAt = (DateTimeOffset?)null
+        });
+        Assert.Equal(HttpStatusCode.NoContent, valid.StatusCode);
+    }
+
+    [Fact(DisplayName = "同時編集と古い更新日時での保存は409で既存内容を上書きしない")]
+    public async Task Update_RejectsStaleAndConcurrentEdits()
+    {
+        await using var session = await Session.CreateAsync();
+        using var post = await session.PostAsync(ValidInput());
+        var created = (await post.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        var token = await session.GetTokenAsync();
+        var input = new { rating = 5, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null };
+        var results = await Task.WhenAll(session.PutAsync(created.Id, input, token), session.PutAsync(created.Id, input, token));
+        try {
+            Assert.Single(results, result => result.StatusCode == HttpStatusCode.NoContent);
+            Assert.Single(results, result => result.StatusCode == HttpStatusCode.Conflict);
+        } finally { foreach (var result in results) result.Dispose(); }
+        Assert.Equal(HttpStatusCode.Conflict, (await session.PutAsync(created.Id, new { rating = 1, title = "上書き", body = "上書き", expectedUpdatedAt = (DateTimeOffset?)null })).StatusCode);
+        var detail = (await session.Client.GetFromJsonAsync<ReviewDetailResponse>($"/api/reviews/{created.Id}"))!;
+        Assert.Equal("変更", detail.Title);
+        Assert.Equal(created.CreatedAt, detail.CreatedAt);
+    }
+
     private static object ValidInput() => new { rating = 3, title = "タイトル", body = "本文" };
 
     private sealed class Session(WebApplicationFactory<Program> app, HttpClient client, string authorId, int topicId) : IAsyncDisposable
@@ -282,6 +390,12 @@ public class ReviewCreationTests
             using var scope = App.Services.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>().Reviews.IgnoreQueryFilters()
                 .CountAsync(review => review.TopicId == TopicId);
+        }
+        public async Task<HttpResponseMessage> PutAsync(int id, object input, string? token = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/reviews/{id}") { Content = JsonContent.Create(input) };
+            request.Headers.Add("X-CSRF-TOKEN", token ?? await GetTokenAsync());
+            return await Client.SendAsync(request);
         }
         public static async Task<Session> CreateAsync(bool admin = false)
         {

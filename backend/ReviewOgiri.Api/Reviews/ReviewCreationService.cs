@@ -16,12 +16,7 @@ public sealed class ReviewCreationService(ReviewOgiriDbContext db)
     public async Task<ReviewCreationResult> CreateAsync(int topicId, string authorId,
         CreateReviewRequest request, CancellationToken cancellationToken)
     {
-        var title = request.Title?.Trim() ?? string.Empty;
-        var body = request.Body?.Trim() ?? string.Empty;
-        var errors = new Dictionary<string, string[]>();
-        if (request.Rating is null or < 1 or > 5) errors[nameof(request.Rating)] = ["星評価は1〜5の整数で選択してください。"];
-        if (title.Length is < 1 or > 50) errors[nameof(request.Title)] = ["タイトルは1文字以上50文字以下で入力してください。"];
-        if (body.Length is < 1 or > 3000) errors[nameof(request.Body)] = ["本文は1文字以上3,000文字以下で入力してください。"];
+        var (title, body, errors) = request.ValidateInput();
         if (errors.Count > 0) return new(ReviewCreationStatus.Invalid, Errors: errors);
 
         // 確認から保存までお題行を共有ロックする。並行投稿は許し、削除・非公開化の更新は完了まで待たせる。

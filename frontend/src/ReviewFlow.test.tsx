@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
@@ -8,20 +8,22 @@ const member = { id: 'member', email: 'member@example.test', displayName: 'ね�
 const detail = { id: 42, topicId: 1, topicName: topic.name, imageUrl: topic.imageUrl, tags: topic.tags, authorName: member.displayName, rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null }
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
 
-function mockApi(options: { anonymous?: boolean; mine?: number; postStatus?: number; fieldErrors?: Record<string, string[]>; post?: () => Promise<Response>; topicMissing?: boolean; network?: boolean } = {}) {
+function mockApi(options: { anonymous?: boolean; mine?: number; postStatus?: number; fieldErrors?: Record<string, string[]>; post?: () => Promise<Response>; topicMissing?: boolean; network?: boolean; readTopic?: () => Response; readMine?: () => Response } = {}) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/me') return response(member, options.anonymous ? 401 : 200)
     if (url === '/api/auth/csrf') return response({ token: 'csrf-test' })
     if (url === '/api/auth/login') return response(member)
-    if (url === '/api/topics/1') return response(topic, options.topicMissing ? 404 : 200)
+    if (url === '/api/auth/logout') return response(null)
+    if (url === '/api/topics/1') return options.readTopic?.() ?? response(topic, options.topicMissing ? 404 : 200)
     if (url === '/api/topics/1/reviews?page=1') return response({ items: [], page: 1, pageSize: 6, totalCount: 0 })
-    if (url === '/api/topics/1/reviews/mine') return response({ id: options.mine }, options.mine ? 200 : 404)
+    if (url === '/api/topics/1/reviews/mine') return options.readMine?.() ?? response({ id: options.mine }, options.mine ? 200 : 404)
     if (url === '/api/topics/1/reviews' && init?.method === 'POST') {
       if (options.network) throw new Error('offline')
       if (options.post) return options.post()
       return response(options.postStatus ? { errors: options.fieldErrors } : { id: 42 }, options.postStatus ?? 201)
     }
     if (url === '/api/reviews/42') return response(detail)
+    if (url === '/api/reviews/77') return response({ ...detail, id: 77 })
     throw new Error(`Unexpected request: ${url}`)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -177,4 +179,79 @@ it('存在しないお題にはフォームを表示しない', async () => {
   render(<App />)
   expect(await screen.findByText('お題が見つかりません。')).toBeInTheDocument()
   expect(screen.queryByLabelText(/レビュータイトル/)).not.toBeInTheDocument()
+})
+
+it.each([true, false])('レビュー詳細のお題カードにタグと平均評価を表示し、投稿へ進める（未ログイン：%s）', async anonymous => {
+  window.history.replaceState({}, '', '/reviews/42')
+  mockApi({ anonymous, readTopic: () => response({ ...topic, averageRating: 4.5, reviewCount: 8 }) })
+  render(<App />)
+  const card = await screen.findByRole('region', { name: 'お題情報' })
+  expect(within(card).getByRole('heading', { name: '二度寝' })).toBeInTheDocument()
+  expect(within(card).getByLabelText('タグ')).toHaveTextContent('#朝')
+  expect(await within(card).findByLabelText('平均評価 4.5 / 5、8件のレビュー')).toBeInTheDocument()
+  expect(screen.getByLabelText('評価 3点 / 5点')).toBeInTheDocument()
+  const post = await within(card).findByRole('link', { name: '「二度寝」をレビューする' })
+  expect(post).toHaveAttribute('href', anonymous ? '/login' : '/topics/1/reviews/new')
+  await userEvent.click(post)
+  if (anonymous) {
+    await screen.findByRole('heading', { name: 'ログイン' })
+    await userEvent.type(screen.getByLabelText('メールアドレス'), member.email)
+    await userEvent.type(screen.getByLabelText('パスワード'), 'dummy-password')
+    await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
+  }
+  expect(await screen.findByLabelText('1点')).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/topics/1/reviews/new')
+})
+
+it('お題の評価取得に失敗してもレビュー本文を表示し、再取得できる', async () => {
+  window.history.replaceState({}, '', '/reviews/42')
+  let attempts = 0
+  mockApi({ readTopic: () => ++attempts === 1 ? response(null, 500) : response({ ...topic, tags: [] }) })
+  render(<App />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('お題の評価を読み込めませんでした。')
+  expect(screen.getByRole('heading', { name: 'あと5分' })).toBeInTheDocument()
+  expect(screen.getByText('と思ったら 30分。')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '再読み込み' }))
+  expect(await screen.findByLabelText('評価はまだありません、0件のレビュー')).toBeInTheDocument()
+  expect(screen.queryByLabelText('タグ')).not.toBeInTheDocument()
+})
+
+it.each(['/topics/1', '/reviews/42'])('本人の投稿があれば編集表示になり、ログアウトで投稿表示に戻る（%s）', async path => {
+  window.history.replaceState({}, '', path)
+  mockApi({ mine: 42 })
+  render(<App />)
+  expect(await screen.findByRole('link', { name: 'レビューを編集する' })).toHaveAttribute('href', '/reviews/42/edit')
+  expect(screen.queryByRole('link', { name: '「二度寝」をレビューする' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+  expect(await screen.findByRole('link', { name: '「二度寝」をレビューする' })).toHaveAttribute('href', '/login')
+  expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
+})
+
+it.each(['/topics/1', '/reviews/42'])('未投稿なら投稿表示のままで新規フォームへ進む（%s）', async path => {
+  window.history.replaceState({}, '', path)
+  mockApi()
+  render(<App />)
+  await userEvent.click(await screen.findByRole('link', { name: '「二度寝」をレビューする' }))
+  expect(await screen.findByLabelText('1点')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
+})
+
+it('他人のレビューを閲覧中でも自分の投稿を判定し、自分の編集画面へ進む', async () => {
+  window.history.replaceState({}, '', '/reviews/42')
+  mockApi({ mine: 77 })
+  render(<App />)
+  await userEvent.click(await screen.findByRole('link', { name: 'レビューを編集する' }))
+  expect(await screen.findByLabelText(/レビュータイトル/)).toHaveValue(detail.title)
+  expect(window.location.pathname).toBe('/reviews/77/edit')
+})
+
+it('本人の投稿確認に失敗したときは投稿リンクを表示せず、再確認で編集表示にする', async () => {
+  window.history.replaceState({}, '', '/topics/1')
+  let attempts = 0
+  mockApi({ readMine: () => ++attempts === 1 ? response(null, 500) : response({ id: 42 }) })
+  render(<App />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('投稿状況を確認できませんでした。')
+  expect(screen.queryByRole('link', { name: '「二度寝」をレビューする' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '再確認' }))
+  expect(await screen.findByRole('link', { name: 'レビューを編集する' })).toBeInTheDocument()
 })

@@ -15,7 +15,8 @@ using ReviewOgiri.Api.Data;
 
 namespace ReviewOgiri.Api.Tests;
 
-[CollectionDefinition("AdminUsers")]
+// 他コレクションのレビュー・お題テストも管理者を作成するため、初期管理者テストとの競合を防ぐ。
+[CollectionDefinition("AdminUsers", DisableParallelization = true)]
 public class AdminUsersCollection;
 
 [Collection("AdminUsers")]

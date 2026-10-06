@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes } fr
 import { getCurrentUser, logout, type CurrentUser } from './authApi'
 import { ReviewPostPage } from './ReviewPostPage'
 import { ReviewDetailPage } from './ReviewDetailPage'
+import { ReviewEditPage } from './ReviewEditPage'
 import { LoginPage } from './LoginPage'
 import { TopicListPage } from './TopicListPage'
 import { TopicDetailPage } from './TopicDetailPage'
@@ -57,7 +58,8 @@ function AppContent() {
         <Route path="/topics" element={<TopicListPage />} />
         <Route path="/topics/:id" element={<TopicDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
         <Route path="/topics/:id/reviews/new" element={<ReviewPostPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange} />} />
-        <Route path="/reviews/:id" element={<ReviewDetailPage />} />
+        <Route path="/reviews/:id" element={<ReviewDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
+        <Route path="/reviews/:id/edit" element={<ReviewEditPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange} />} />
         <Route path="/login" element={<LoginPage currentUser={currentUser} authLoading={authLoading}
           authError={authError} onLogin={setCurrentUser} />} />
         <Route path="/register" element={<RegisterPage currentUser={currentUser} authLoading={authLoading} />} />

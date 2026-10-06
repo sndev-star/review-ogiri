@@ -28,6 +28,16 @@ export class ReviewApiError extends Error {
   }
 }
 
+async function readReviewError(response: Response): Promise<ReviewApiError> {
+  const problem = await response.json().catch(() => null) as { errors?: Record<string, string[]> } | null
+  const errors: Partial<Record<ReviewFields, string>> = {}
+  for (const field of ['Rating', 'Title', 'Body', 'Review'] as const) {
+    const entry = Object.entries(problem?.errors ?? {}).find(([key]) => key.toLowerCase() === field.toLowerCase())
+    if (entry?.[1]?.[0]) errors[field] = entry[1][0]
+  }
+  return new ReviewApiError(response.status, errors)
+}
+
 /** 本人のCookieとCSRFトークンを付けて投稿し、保存されたIDを返す。 */
 export async function createReview(topicId: number, input: ReviewInput): Promise<number> {
   const token = await getCsrfToken()
@@ -35,15 +45,7 @@ export async function createReview(topicId: number, input: ReviewInput): Promise
     method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token }, body: JSON.stringify(input),
   })
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null) as { errors?: Record<string, string[]> } | null
-    const errors: Partial<Record<ReviewFields, string>> = {}
-    for (const field of ['Rating', 'Title', 'Body', 'Review'] as const) {
-      const entry = Object.entries(problem?.errors ?? {}).find(([key]) => key.toLowerCase() === field.toLowerCase())
-      if (entry?.[1]?.[0]) errors[field] = entry[1][0]
-    }
-    throw new ReviewApiError(response.status, errors)
-  }
+  if (!response.ok) throw await readReviewError(response)
   return ((await response.json()) as { id: number }).id
 }
 
@@ -52,6 +54,17 @@ export async function getMyReviewId(topicId: number, signal?: AbortSignal): Prom
   if (response.status === 404) return null
   if (!response.ok) throw new ReviewApiError(response.status)
   return ((await response.json()) as { id: number }).id
+}
+
+/** 本人のレビューを更新する。編集開始時の更新日時も送り、古い内容の上書きを防ぐ。 */
+export async function updateReview(id: number, input: ReviewInput, expectedUpdatedAt: string | null): Promise<void> {
+  const token = await getCsrfToken()
+  const response = await fetch(`/api/reviews/${id}`, {
+    method: 'PUT', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+    body: JSON.stringify({ ...input, expectedUpdatedAt }),
+  })
+  if (!response.ok) throw await readReviewError(response)
 }
 
 export async function getReview(id: string, signal: AbortSignal): Promise<ReviewDetail | null> {

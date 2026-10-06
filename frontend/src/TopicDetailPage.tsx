@@ -5,6 +5,7 @@ import type { TopicDetail } from './topicsApi'
 import type { CurrentUser } from './authApi'
 import { Pagination, Rating } from './TopicUI'
 import { getTopicReviews, type ReviewPage, type ReviewSummary } from './reviewsApi'
+import { ReviewAction } from './ReviewAction'
 
 /** 公開中のお題と集計・レビュー一覧、投稿画面への入口を表示する。 */
 export function TopicDetailPage({ currentUser, authLoading, authError }: { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }) {
@@ -44,9 +45,7 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
               <h1>{topic.name}</h1>
               {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
               <div className="detail-rating"><Rating value={topic.averageRating} count={topic.reviewCount} /></div>
-              {authLoading || authError ? <button className="primary-button" disabled>{authLoading ? 'ログイン状態を確認中…' : 'ログイン状態を確認できませんでした'}</button>
-                : <Link className="primary-button" to={currentUser ? `/topics/${topic.id}/reviews/new` : '/login'}
-                  state={currentUser ? undefined : { returnTo: `/topics/${topic.id}/reviews/new` }}>「{topic.name}」をレビューする <span aria-hidden="true">↗</span></Link>}
+              <ReviewAction topicId={topic.id} topicName={topic.name} currentUser={currentUser} authLoading={authLoading} authError={authError} />
             </div>
           </section>
           <TopicReviews topicId={String(topic.id)} />
