@@ -22,6 +22,8 @@ describe('お題の画面', () => {
     const fetchMock = vi.fn((url: string) => Promise.resolve(
       url === '/api/auth/me'
         ? jsonResponse(null, 401)
+        : url.includes('/reviews?page=')
+        ? jsonResponse({ items: [], page: 1, pageSize: 6, totalCount: 0 })
         : url.startsWith('/api/topics?page=')
         ? jsonResponse({ items: [topic], page: 1, pageSize: 24, totalCount: 1 })
         : jsonResponse({ ...topic, tags: ['曜日', '労働'] }),
@@ -34,9 +36,9 @@ describe('お題の画面', () => {
     expect(card).toHaveTextContent('#労働')
     await userEvent.click(card)
 
-    expect(await screen.findByRole('heading', { name: 'このお題のレビュー' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /このお題のレビュー/ })).toBeInTheDocument()
     expect(screen.getByText('#曜日')).toBeInTheDocument()
-    expect(screen.getByText('レビュー一覧は準備中です。')).toBeInTheDocument()
+    expect(await screen.findByText('まだレビューがありません。')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /月曜日.*レビューする/ })).toHaveAttribute('href', '/login')
     expect(window.location.pathname).toBe('/topics/' + id)
     expect(fetchMock).toHaveBeenCalledWith('/api/topics/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))

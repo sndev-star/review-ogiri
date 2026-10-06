@@ -21,7 +21,7 @@ function ReviewDetailContent({ id }: { id: string }) {
   const created = (location.state as { created?: boolean } | null)?.created
   return <main className="page-shell review-shell">
     <p className="eyebrow"><span className="eyebrow-line" /> REVIEW</p>
-    <h1 className="page-title">レビュー詳細</h1>
+    <h1 className="page-title">ユーザーレビュー</h1>
     {created && <p className="form-success" role="status">レビューを投稿しました。</p>}
     {error ? <p className="status-message" role="alert">レビューを読み込めませんでした。<button onClick={() => window.location.reload()}>再読み込み</button></p>
       : review === undefined ? <p className="status-message" role="status">レビューを読み込んでいます…</p>

@@ -14,6 +14,7 @@ function mockApi(options: { anonymous?: boolean; mine?: number; postStatus?: num
     if (url === '/api/auth/csrf') return response({ token: 'csrf-test' })
     if (url === '/api/auth/login') return response(member)
     if (url === '/api/topics/1') return response(topic, options.topicMissing ? 404 : 200)
+    if (url === '/api/topics/1/reviews?page=1') return response({ items: [], page: 1, pageSize: 6, totalCount: 0 })
     if (url === '/api/topics/1/reviews/mine') return response({ id: options.mine }, options.mine ? 200 : 404)
     if (url === '/api/topics/1/reviews' && init?.method === 'POST') {
       if (options.network) throw new Error('offline')
@@ -99,7 +100,7 @@ it('入力中のキャンセルとヘッダー遷移を確認し、拒否時は�
   expect(event.defaultPrevented).toBe(true)
   confirm.mockReturnValue(true)
   await userEvent.click(screen.getByRole('link', { name: 'キャンセル' }))
-  await screen.findByRole('heading', { name: 'このお題のレビュー' })
+  await screen.findByRole('heading', { name: /このお題のレビュー/ })
   expect(window.location.pathname).toBe('/topics/1')
 })
 

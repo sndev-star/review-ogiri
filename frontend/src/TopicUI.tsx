@@ -92,14 +92,14 @@ function PageLink({ page, children, current = false, basePath }: {
   )
 }
 
-export function Pagination({ current, total, basePath = '/topics' }: { current: number; total: number; basePath?: string }) {
+export function Pagination({ current, total, basePath = '/topics', label = 'お題一覧のページ' }: { current: number; total: number; basePath?: string; label?: string }) {
   if (total <= 1) return null
 
   const start = Math.max(1, Math.min(current - 2, total - 4))
   const pages = Array.from({ length: Math.min(5, total) }, (_, index) => start + index)
 
   return (
-    <nav className="pagination" aria-label="お題一覧のページ">
+    <nav className="pagination" aria-label={label}>
       {current > 1 ? <PageLink page={current - 1} basePath={basePath}>← 前へ</PageLink> : <span className="page-link is-disabled">← 前へ</span>}
       <span className="page-numbers">
         {pages.map(page => <PageLink key={page} page={page} current={page === current} basePath={basePath}>{page}</PageLink>)}

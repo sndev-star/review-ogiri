@@ -97,6 +97,20 @@ h1, h2, h3, p { margin-top: 0; }
 .empty-symbol { display: block; height: 66px; color: #e8c2b5; font-family: Georgia, serif; font-size: 100px; line-height: 1; }
 .reviews-empty h3 { margin: 6px 0 10px; font-size: 18px; }
 .reviews-empty p { margin: 0; color: #888a82; font-size: 13px; }
+.review-row { display: grid; grid-template-columns: 145px minmax(0, 1fr); gap: 28px; padding: 24px 0; border-bottom: 1px solid #dedbd4; }
+.review-row-author { display: flex; flex-direction: column; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.review-row-author time { color: #7d7f77; font-size: 12px; }
+.review-row-score { margin: 0 0 7px; color: #e1a03c; font-size: 21px; line-height: 1; }
+.review-row-score span span { color: #d8d6d0; }
+.review-row-content h3 { margin: 0 0 5px; font-size: 17px; overflow-wrap: anywhere; }
+.review-row-content h3 a:hover { text-decoration: underline; }
+.review-row-body { margin: 0; color: #65675f; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; font-size: 14px; }
+.review-row-body.is-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.review-expand { padding: 5px 0; border: 0; background: none; color: #65675f; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+@media (max-width: 760px) {
+  .review-row { grid-template-columns: 1fr; gap: 12px; padding: 22px 0; }
+  .review-row-author { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+}
 .back-link, .not-found a { display: inline-flex; margin-top: 36px; color: #bf5735; font-size: 13px; font-weight: 700; }
 .not-found { padding-top: 100px; }
 .not-found .eyebrow { justify-content: center; }

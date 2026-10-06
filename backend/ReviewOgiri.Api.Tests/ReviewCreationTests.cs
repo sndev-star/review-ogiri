@@ -14,6 +14,7 @@ using Npgsql;
 using ReviewOgiri.Api.Authorization;
 using ReviewOgiri.Api.Data;
 using ReviewOgiri.Api.Reviews;
+using ReviewOgiri.Api.Topics;
 
 namespace ReviewOgiri.Api.Tests;
 
@@ -196,6 +197,62 @@ public class ReviewCreationTests
         author.DeletedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await session.Client.GetAsync(endpoint)).StatusCode);
+    }
+
+    [Fact(DisplayName = "お題レビュー一覧は新着順でページングし、集計・退会者の匿名化・非公開を守る")]
+    public async Task ReadList_ReturnsPagesAndActualSummary()
+    {
+        var sessions = new List<Session>();
+        try
+        {
+            for (var index = 0; index < 7; index++) sessions.Add(await Session.CreateAsync());
+            var session = sessions[0];
+            using var scope = session.App.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            var reviews = sessions.Select((author, index) => new Review {
+                TopicId = session.TopicId, AuthorId = author.AuthorId, Rating = index % 5 + 1,
+                Title = $"レビュー{index}", Body = "本文\n改行", CreatedAt = DateTimeOffset.UtcNow.AddMinutes(index)
+            }).ToArray();
+            db.Reviews.AddRange(reviews);
+            var withdrawn = await db.Users.SingleAsync(user => user.Id == sessions[6].AuthorId);
+            withdrawn.DeletedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            using var anonymous = session.App.CreateClient();
+            var endpoint = $"/api/topics/{session.TopicId}/reviews";
+            var first = (await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint))!;
+            var second = (await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint + "?page=2"))!;
+            Assert.Equal(7, first.TotalCount);
+            Assert.Equal(6, first.Items.Count);
+            Assert.Equal(reviews[6].Id, first.Items[0].Id);
+            Assert.Equal("退会済みユーザー", first.Items[0].AuthorName);
+            Assert.Equal("本文\n改行", first.Items[0].Body);
+            Assert.Equal(reviews[0].Id, Assert.Single(second.Items).Id);
+            var detail = (await anonymous.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{session.TopicId}"))!;
+            Assert.Equal(7, detail.ReviewCount);
+            Assert.Equal(reviews.Average(review => review.Rating), detail.AverageRating);
+            var json = await anonymous.GetStringAsync(endpoint);
+            Assert.DoesNotContain("authorId", json);
+            Assert.DoesNotContain("email", json);
+            Assert.Empty((await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint + "?page=3"))!.Items);
+            Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync(endpoint + "?page=0")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync(endpoint + "?page=2147483647")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/api/topics/2147483647/reviews")).StatusCode);
+            var empty = (await anonymous.GetFromJsonAsync<ReviewPageResponse>($"/api/topics/{sessions[1].TopicId}/reviews"))!;
+            Assert.Empty(empty.Items);
+            Assert.Equal(0, empty.TotalCount);
+            var emptyDetail = (await anonymous.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{sessions[1].TopicId}"))!;
+            Assert.Null(emptyDetail.AverageRating);
+            Assert.Equal(0, emptyDetail.ReviewCount);
+            var topic = await db.Topics.SingleAsync(topic => topic.Id == session.TopicId);
+            topic.DeletedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(endpoint)).StatusCode);
+        }
+        finally
+        {
+            // 対象お題のレビューを先に片付けてから、参照していた投稿者を削除する。
+            foreach (var session in sessions) await session.DisposeAsync();
+        }
     }
 
     private static object ValidInput() => new { rating = 3, title = "タイトル", body = "本文" };

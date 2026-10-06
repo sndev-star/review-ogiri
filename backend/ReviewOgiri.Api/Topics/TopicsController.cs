@@ -42,7 +42,7 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
         return Ok(new TopicPageResponse(items, page, PageSize, totalCount));
     }
 
-    /// <summary>公開中のお題名、画像URL、タグを返す。</summary>
+    /// <summary>公開中のお題名、画像URL、タグとレビュー集計を返す。</summary>
     /// <param name="id">表示するお題のID。</param>
     /// <param name="cancellationToken">リクエスト中断時に処理を停止するトークン。</param>
     /// <returns>お題情報。存在しない、または削除済みの場合は404。</returns>
@@ -59,8 +59,13 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
             return NotFound();
 
         var tags = topic.TopicTags.Select(link => link.Tag.Name).OrderBy(name => name).ToArray();
+        // 同じクエリで平均と件数を求め、未投稿は平均なし・0件として扱う。
+        var summary = await db.Reviews.Where(review => review.TopicId == id)
+            .GroupBy(review => review.TopicId)
+            .Select(group => new { Average = group.Average(review => (double)review.Rating), Count = group.Count() })
+            .SingleOrDefaultAsync(cancellationToken);
         return Ok(new TopicDetailResponse(
-            topic.Id, topic.Name, ImageUrl(topic.Id), tags, topic.CreatedAt, null, 0));
+            topic.Id, topic.Name, ImageUrl(topic.Id), tags, topic.CreatedAt, summary?.Average, summary?.Count ?? 0));
     }
 
     /// <summary>公開中のお題画像を非公開Blobコンテナから読み出す。</summary>

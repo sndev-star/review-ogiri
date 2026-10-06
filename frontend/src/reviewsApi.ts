@@ -7,6 +7,17 @@ export type ReviewDetail = ReviewInput & {
   authorName: string; createdAt: string; updatedAt: string | null
 }
 
+export type ReviewSummary = ReviewInput & { id: number; authorName: string; createdAt: string }
+export type ReviewPage = { items: ReviewSummary[]; page: number; pageSize: number; totalCount: number }
+
+/** 公開中のお題のレビューを新着順・6件ずつ取得する。 */
+export async function getTopicReviews(topicId: string, page: number, signal: AbortSignal): Promise<ReviewPage | null> {
+  const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/reviews?page=${page}`, { signal })
+  if (response.status === 404) return null
+  if (!response.ok) throw new ReviewApiError(response.status)
+  return response.json() as Promise<ReviewPage>
+}
+
 export class ReviewApiError extends Error {
   status: number
   fieldErrors: Partial<Record<ReviewFields, string>>
