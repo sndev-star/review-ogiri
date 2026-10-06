@@ -74,7 +74,7 @@ export function TopicCard({ topic }: { topic: TopicSummary }) {
         <span className="card-label">TOPIC</span>
         <h2>{topic.name}</h2>
         {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
-        <Rating value={topic.averageRating} count={topic.reviewCount} />
+        <p className="field-help">レビュー集計は準備中です。</p>
       </div>
     </Link>
   )

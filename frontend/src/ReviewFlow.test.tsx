@@ -1,0 +1,179 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import App from './App'
+
+const topic = { id: 1, name: '二度寝', imageUrl: '/api/topics/1/image', tags: ['朝'], createdAt: '2026-10-06T00:00:00Z', averageRating: null, reviewCount: 0 }
+const member = { id: 'member', email: 'member@example.test', displayName: 'ねぼすけ', isAdmin: false }
+const detail = { id: 42, topicId: 1, topicName: topic.name, imageUrl: topic.imageUrl, tags: topic.tags, authorName: member.displayName, rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null }
+const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
+
+function mockApi(options: { anonymous?: boolean; mine?: number; postStatus?: number; fieldErrors?: Record<string, string[]>; post?: () => Promise<Response>; topicMissing?: boolean; network?: boolean } = {}) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/auth/me') return response(member, options.anonymous ? 401 : 200)
+    if (url === '/api/auth/csrf') return response({ token: 'csrf-test' })
+    if (url === '/api/auth/login') return response(member)
+    if (url === '/api/topics/1') return response(topic, options.topicMissing ? 404 : 200)
+    if (url === '/api/topics/1/reviews/mine') return response({ id: options.mine }, options.mine ? 200 : 404)
+    if (url === '/api/topics/1/reviews' && init?.method === 'POST') {
+      if (options.network) throw new Error('offline')
+      if (options.post) return options.post()
+      return response(options.postStatus ? { errors: options.fieldErrors } : { id: 42 }, options.postStatus ?? 201)
+    }
+    if (url === '/api/reviews/42') return response(detail)
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+async function fillForm() {
+  await screen.findByLabelText('3点')
+  fireEvent.click(screen.getByLabelText('3点'))
+  fireEvent.change(screen.getByLabelText(/レビュータイトル/), { target: { value: ' あと5分 ' } })
+  fireEvent.change(screen.getByLabelText(/レビュー本文/), { target: { value: ' と思ったら\n30分。 ' } })
+}
+
+beforeEach(() => window.history.replaceState({}, '', '/topics/1/reviews/new'))
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+it('評価は未選択で始まり、必須と文字数を検証して不正な入力を送信しない', async () => {
+  const api = mockApi()
+  render(<App />)
+  expect(await screen.findByLabelText('3点')).not.toBeChecked()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(screen.getByText('星評価を選択してください')).toBeInTheDocument()
+  expect(screen.getByText('タイトルを入力してください。')).toBeInTheDocument()
+  expect(screen.getByText('本文を入力してください。')).toBeInTheDocument()
+  await fillForm()
+  fireEvent.change(screen.getByLabelText(/レビュータイトル/), { target: { value: 'あ'.repeat(51) } })
+  fireEvent.change(screen.getByLabelText(/レビュー本文/), { target: { value: 'い'.repeat(3001) } })
+  expect(screen.getByText('51 / 50')).toBeInTheDocument()
+  expect(screen.getByText('3001 / 3000')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(screen.getByText('タイトルは50文字以内で入力してください。')).toBeInTheDocument()
+  expect(screen.getByText('本文は3,000文字以内で入力してください。')).toBeInTheDocument()
+  expect(api.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
+})
+
+it('CSRF付きで投稿し、保存内容を再取得した詳細へ移動する', async () => {
+  const api = mockApi()
+  const confirm = vi.spyOn(window, 'confirm')
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(await screen.findByRole('heading', { name: 'あと5分' })).toBeInTheDocument()
+  expect(screen.getByText('レビューを投稿しました。')).toBeInTheDocument()
+  expect(screen.getByText('と思ったら 30分。')).toHaveTextContent('と思ったら 30分。')
+  expect(window.location.pathname).toBe('/reviews/42')
+  expect(api).toHaveBeenCalledWith('/api/topics/1/reviews', expect.objectContaining({
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'csrf-test' },
+    body: JSON.stringify({ rating: 3, title: 'あと5分', body: 'と思ったら\n30分。' }),
+  }))
+  expect(confirm).not.toHaveBeenCalled()
+})
+
+it('未ログインの投稿導線はログインを経由して元の投稿画面へ戻る', async () => {
+  window.history.replaceState({}, '', '/topics/1')
+  mockApi({ anonymous: true })
+  render(<App />)
+  await userEvent.click(await screen.findByRole('link', { name: /二度寝.*レビューする/ }))
+  expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('メールアドレス'), 'member@example.test')
+  await userEvent.type(screen.getByLabelText('パスワード'), 'dummy-password')
+  await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
+  expect(await screen.findByLabelText('1点')).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/topics/1/reviews/new')
+})
+
+it('入力中のキャンセルとヘッダー遷移を確認し、拒否時は内容を保持する', async () => {
+  mockApi()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('link', { name: '参考になった？ お題一覧へ' }))
+  expect(confirm).toHaveBeenCalled()
+  expect(screen.getByLabelText(/レビュータイトル/)).toHaveValue(' あと5分 ')
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  confirm.mockReturnValue(true)
+  await userEvent.click(screen.getByRole('link', { name: 'キャンセル' }))
+  await screen.findByRole('heading', { name: 'このお題のレビュー' })
+  expect(window.location.pathname).toBe('/topics/1')
+})
+
+it('投稿済みなら新規フォームを表示せず既存レビューを案内する', async () => {
+  mockApi({ mine: 42 })
+  render(<App />)
+  expect(await screen.findByRole('link', { name: '投稿したレビューを見る →' })).toHaveAttribute('href', '/reviews/42')
+  expect(screen.queryByRole('button', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
+})
+
+it.each([400, 404, 409, 500])('投稿APIが%sを返した場合は入力を残して日本語で案内する', async status => {
+  mockApi({ postStatus: status, fieldErrors: status === 400 ? { Title: ['サーバーでタイトルが拒否されました。'] } : undefined })
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
+  expect(screen.getByLabelText(/レビュータイトル/)).toHaveValue(' あと5分 ')
+  expect(window.location.pathname).toBe('/topics/1/reviews/new')
+})
+
+it('通信失敗でも入力を残す', async () => {
+  mockApi({ network: true })
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(await screen.findByText('投稿できませんでした。通信状態を確認して再度お試しください。')).toBeInTheDocument()
+  expect(screen.getByLabelText(/レビュー本文/)).toHaveValue(' と思ったら\n30分。 ')
+})
+
+it('認証切れの案内から再ログインできる', async () => {
+  mockApi({ postStatus: 401 })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  await userEvent.click(await screen.findByRole('link', { name: '再ログインする' }))
+  expect(confirm).toHaveBeenCalled()
+  expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('メールアドレス'), 'member@example.test')
+  await userEvent.type(screen.getByLabelText('パスワード'), 'dummy-password')
+  await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
+  expect(await screen.findByLabelText('3点')).toBeInTheDocument()
+})
+
+it('入力中のログアウトを拒否すれば入力と認証状態を保持する', async () => {
+  const api = mockApi()
+  vi.spyOn(window, 'confirm').mockReturnValue(false)
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+  expect(screen.getByLabelText(/レビュータイトル/)).toHaveValue(' あと5分 ')
+  expect(api.mock.calls.some(([url]) => url === '/api/auth/logout')).toBe(false)
+})
+
+it('投稿処理中はフォームを止めて二重送信しない', async () => {
+  let finish!: (value: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const api = mockApi({ post: () => pending })
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(await screen.findByRole('button', { name: '投稿中…' })).toBeDisabled()
+  expect(screen.getByLabelText(/レビュー本文/)).toBeDisabled()
+  fireEvent.submit(screen.getByLabelText(/レビュー本文/).closest('form')!)
+  expect(api.mock.calls.filter(([url]) => url === '/api/topics/1/reviews')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('link', { name: '参考になった？ お題一覧へ' }))
+  expect(window.location.pathname).toBe('/topics/1/reviews/new')
+  finish(response({ id: 42 }, 201))
+  await screen.findByRole('heading', { name: 'あと5分' })
+})
+
+it('存在しないお題にはフォームを表示しない', async () => {
+  mockApi({ topicMissing: true })
+  render(<App />)
+  expect(await screen.findByText('お題が見つかりません。')).toBeInTheDocument()
+  expect(screen.queryByLabelText(/レビュータイトル/)).not.toBeInTheDocument()
+})

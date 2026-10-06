@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import type { CurrentUser } from './authApi'
+import { getTopic, type TopicDetail } from './topicsApi'
+import { createReview, getMyReviewId, ReviewApiError, type ReviewFields } from './reviewsApi'
+
+type LeaveGuardChange = (guard: (() => boolean) | null) => void
+type Props = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean; onLeaveGuardChange: LeaveGuardChange }
+
+/** 直接アクセスも認証確認を待ち、お題・本人が変わったらフォームを作り直す。 */
+export function ReviewPostPage({ currentUser, authLoading, authError, onLeaveGuardChange }: Props) {
+  const { id = '' } = useParams()
+  if (authLoading) return <main className="page-shell"><p className="status-message" role="status">ログイン状態を確認しています…</p></main>
+  if (authError) return <main className="page-shell"><p className="status-message" role="alert">ログイン状態を確認できませんでした。再読み込みしてお試しください。</p></main>
+  if (!currentUser) return <Navigate to="/login" replace state={{ returnTo: `/topics/${id}/reviews/new` }} />
+  return <ReviewPostContent key={`${id}:${currentUser.id}`} id={id} onLeaveGuardChange={onLeaveGuardChange} />
+}
+
+function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuardChange: LeaveGuardChange }) {
+  const [topic, setTopic] = useState<TopicDetail | null>()
+  const [mine, setMine] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    if (!/^[1-9]\d*$/.test(id)) return () => controller.abort()
+    Promise.all([getTopic(id, controller.signal), getMyReviewId(Number(id), controller.signal)])
+      .then(([value, reviewId]) => { setTopic(value); setMine(reviewId) })
+      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+    return () => controller.abort()
+  }, [id])
+  return <main className="page-shell review-shell">
+    <p className="eyebrow"><span className="eyebrow-line" /> WRITE A REVIEW</p>
+    <h1 className="page-title">レビュー投稿</h1>
+    {loadError ? <p className="status-message" role="alert">投稿に必要な情報を読み込めませんでした。<button onClick={() => window.location.reload()}>再読み込み</button></p>
+      : topic === null || !/^[1-9]\d*$/.test(id) ? <div className="not-found"><p>お題が見つかりません。</p><Link to="/topics">お題一覧へ戻る →</Link></div>
+        : topic === undefined ? <p className="status-message" role="status">お題を読み込んでいます…</p>
+          : <><ReviewTopic topic={topic} />{mine !== null
+            ? <div className="form-notice"><p>このお題には投稿済みです。レビューの編集機能は準備中です。</p><Link to={`/reviews/${mine}`}>投稿したレビューを見る →</Link></div>
+            : <ReviewForm topic={topic} onLeaveGuardChange={onLeaveGuardChange} />}</>}
+  </main>
+}
+
+export function ReviewTopic({ topic }: { topic: { id: number; name: string; imageUrl: string } }) {
+  return <div className="review-topic"><img src={topic.imageUrl} alt={topic.name + 'のお題画像'} /><div><p className="eyebrow">TOPIC</p><h2><Link to={`/topics/${topic.id}`}>{topic.name}</Link></h2></div></div>
+}
+
+/** 投稿中は入力と二重送信を止め、失敗時には内容を残す。 */
+function ReviewForm({ topic, onLeaveGuardChange }: { topic: TopicDetail; onLeaveGuardChange: LeaveGuardChange }) {
+  const navigate = useNavigate()
+  const [rating, setRating] = useState(0)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [errors, setErrors] = useState<Partial<Record<ReviewFields, string>>>({})
+  const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const [conflictId, setConflictId] = useState<number | null>(null)
+  const sending = useRef(false)
+  const saved = useRef(false)
+  const dirty = rating !== 0 || title !== '' || body !== ''
+  // SPA内の遷移と、再読み込み・タブを閉じる操作の両方で入力喪失を確認する。
+  const blocker = useBlocker(() => dirty && !saved.current)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (sending.current) { blocker.reset(); return }
+    if (window.confirm('入力内容が失われます。この画面を離れますか？')) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  useEffect(() => {
+    // ログアウトはルーターの遷移ではないため、認証状態を消す前にも確認する。
+    onLeaveGuardChange(() => !sending.current && (!dirty || window.confirm('入力内容が失われます。ログアウトしますか？')))
+    return () => onLeaveGuardChange(null)
+  }, [dirty, submitting, onLeaveGuardChange])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (sending.current) return
+    const next: Partial<Record<ReviewFields, string>> = {}
+    if (!rating) next.Rating = '星評価を選択してください'
+    if (!title.trim()) next.Title = 'タイトルを入力してください。'
+    else if (title.trim().length > 50) next.Title = 'タイトルは50文字以内で入力してください。'
+    if (!body.trim()) next.Body = '本文を入力してください。'
+    else if (body.trim().length > 3000) next.Body = '本文は3,000文字以内で入力してください。'
+    setErrors(next); setMessage('')
+    if (Object.keys(next).length) return
+    sending.current = true; setSubmitting(true)
+    try {
+      const reviewId = await createReview(topic.id, { rating, title: title.trim(), body: body.trim() })
+      saved.current = true
+      navigate(`/reviews/${reviewId}`, { replace: true, state: { created: true } })
+    } catch (cause) {
+      if (cause instanceof ReviewApiError) {
+        setErrors(cause.fieldErrors)
+        if (cause.status === 401) { setExpired(true); setMessage('ログインが切れました。再度ログインしてください。') }
+        else if (cause.status === 404) setMessage('お題が削除された可能性があります。お題一覧をご確認ください。')
+        else if (cause.status === 409) {
+          setMessage('このお題には投稿済みです。入力内容は保存されていません。')
+          // 別タブの投稿と競合した場合も、既存レビューを上書きせず閲覧へ案内する。
+          const mine = await getMyReviewId(topic.id).catch(() => null)
+          setConflictId(mine)
+        } else setMessage(Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : '投稿できませんでした。時間をおいて再度お試しください。')
+      } else setMessage('投稿できませんでした。通信状態を確認して再度お試しください。')
+    } finally { sending.current = false; setSubmitting(false) }
+  }
+
+  return <form className="topic-form review-form" noValidate onSubmit={handleSubmit}>
+    <fieldset className="review-fields" disabled={submitting}>
+      <fieldset className="star-field" aria-describedby={errors.Rating ? 'rating-error' : 'rating-help'} aria-invalid={Boolean(errors.Rating)}>
+        <legend>星評価 <span className="required-label">必須</span></legend>
+        <div className="star-options">{[1, 2, 3, 4, 5].map(value => <label key={value} className={value <= rating ? 'selected' : ''}>
+          <input type="radio" name="rating" value={value} checked={rating === value} aria-label={`${value}点`} onChange={() => { setRating(value); setErrors(current => ({ ...current, Rating: undefined })) }} />
+          <span aria-hidden="true">{value <= rating ? '★' : '☆'}</span>
+        </label>)}</div>
+        <p className="field-help" id="rating-help">{rating ? `${rating} / 5` : '星を選んで評価してください。'}</p>
+        {errors.Rating && <p className="field-error" id="rating-error" role="alert">{errors.Rating}</p>}
+      </fieldset>
+      <div className="topic-field">
+        <label htmlFor="review-title">レビュータイトル <span className="required-label">必須</span></label>
+        <input id="review-title" type="text" required value={title} placeholder="ひとことで言うと？" aria-invalid={Boolean(errors.Title)} aria-describedby="title-count title-error"
+          onChange={event => { setTitle(event.target.value); setErrors(current => ({ ...current, Title: undefined })) }}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault() }} />
+        <p className={title.trim().length > 50 ? 'field-error character-count' : 'field-help character-count'} id="title-count">{title.trim().length} / 50</p>
+        <p className="field-error" id="title-error" role={errors.Title ? 'alert' : undefined}>{errors.Title}</p>
+      </div>
+      <div className="topic-field">
+        <label htmlFor="review-body">レビュー本文 <span className="required-label">必須</span></label>
+        <textarea id="review-body" rows={9} required value={body} placeholder="このお題について、あなたのレビューを書いてください。" aria-invalid={Boolean(errors.Body)} aria-describedby="body-count body-error"
+          onChange={event => { setBody(event.target.value); setErrors(current => ({ ...current, Body: undefined })) }} />
+        <p className={body.trim().length > 3000 ? 'field-error character-count' : 'field-help character-count'} id="body-count">{body.trim().length} / 3000</p>
+        <p className="field-error" id="body-error" role={errors.Body ? 'alert' : undefined}>{errors.Body}</p>
+      </div>
+    </fieldset>
+    <p className="field-help">前後の空白は投稿時に取り除きます。1つのお題に投稿できるレビューは1件です。</p>
+    {message && <p className="form-error" role="alert">{message}</p>}
+    {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: `/topics/${topic.id}/reviews/new`, reauthenticate: true }}>再ログインする</Link>}
+    {conflictId !== null && <Link className="confirmation-link" to={`/reviews/${conflictId}`}>投稿したレビューを見る →</Link>}
+    <div className="topic-form-actions">
+      <Link className="admin-cancel-link" to={`/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
+      <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null}>{submitting ? '投稿中…' : 'レビューを投稿する'}</button>
+    </div>
+  </form>
+}

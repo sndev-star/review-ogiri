@@ -13,7 +13,7 @@ beforeEach(() => window.history.replaceState({}, '', '/topics'))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('お題の画面', () => {
-  it('一覧のカードから詳細に移動し、タグとレビューの空状態を表示する', async () => {
+  it('一覧のカードから詳細に移動し、タグと投稿への導線を表示する', async () => {
     const topic = {
       id, name: '月曜日', imageUrl: '/api/topics/' + id + '/image',
       tags: ['曜日', '労働'],
@@ -36,8 +36,8 @@ describe('お題の画面', () => {
 
     expect(await screen.findByRole('heading', { name: 'このお題のレビュー' })).toBeInTheDocument()
     expect(screen.getByText('#曜日')).toBeInTheDocument()
-    expect(screen.getByText('まだレビューはありません。')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /月曜日.*レビューする/ })).toBeDisabled()
+    expect(screen.getByText('レビュー一覧は準備中です。')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /月曜日.*レビューする/ })).toHaveAttribute('href', '/login')
     expect(window.location.pathname).toBe('/topics/' + id)
     expect(fetchMock).toHaveBeenCalledWith('/api/topics/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })

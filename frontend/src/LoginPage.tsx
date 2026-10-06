@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { login, type CurrentUser } from './authApi'
 
 type Props = {
@@ -12,13 +12,18 @@ type Props = {
 /** ログイン結果をCookieと画面状態へ反映し、失敗時は入力を残して再試行できる。 */
 export function LoginPage({ currentUser, authLoading, authError, onLogin }: Props) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const requested = (location.state as { returnTo?: unknown } | null)?.returnTo
+  // 戻り先は投稿画面だけに限定し、外部URLを受け入れない。
+  const returnTo = typeof requested === 'string' && /^\/topics\/[1-9]\d*\/reviews\/new$/.test(requested) ? requested : '/topics'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [unconfirmed, setUnconfirmed] = useState(false)
 
-  if (currentUser) return <Navigate to="/topics" replace />
+  const reauthenticate = (location.state as { reauthenticate?: boolean } | null)?.reauthenticate === true
+  if (currentUser && !reauthenticate) return <Navigate to={returnTo} replace />
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -28,7 +33,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
     try {
       const user = await login(email, password)
       onLogin(user)
-      navigate('/topics', { replace: true })
+      navigate(returnTo, { replace: true })
     } catch (cause) {
       if (cause instanceof Error && cause.message === 'EMAIL_UNCONFIRMED') {
         setUnconfirmed(true)

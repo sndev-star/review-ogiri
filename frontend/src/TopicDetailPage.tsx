@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getTopic } from './topicsApi'
 import type { TopicDetail } from './topicsApi'
-import { Rating } from './TopicUI'
+import type { CurrentUser } from './authApi'
 
-/** お題の詳細を表示する。レビュー機能の追加までは空状態を示す。 */
-export function TopicDetailPage() {
+/** お題の詳細を表示する。投稿画面への入口を用意し、一覧は未実装と明示する。 */
+export function TopicDetailPage({ currentUser, authLoading, authError }: { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }) {
   const { id } = useParams()
   const [result, setResult] = useState<{ id: string; topic: TopicDetail | null } | null>(null)
   const [errorId, setErrorId] = useState<string | null>(null)
@@ -28,7 +28,7 @@ export function TopicDetailPage() {
       {topic === null && !error && (
         <div className="not-found">
           <p className="eyebrow">NOT FOUND</p>
-          <h1>お題が見つかりません</h1>
+          <h1 className="page-title">お題が見つかりません</h1>
           <p>削除されたか、URLが間違っている可能性があります。</p>
           <Link to="/topics">お題一覧へ戻る →</Link>
         </div>
@@ -41,20 +41,21 @@ export function TopicDetailPage() {
               <p className="eyebrow"><span className="eyebrow-line" /> TOPIC</p>
               <h1>{topic.name}</h1>
               {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
-              <div className="detail-rating"><Rating value={topic.averageRating} count={topic.reviewCount} /></div>
-              <button className="primary-button" type="button" disabled>「{topic.name}」をレビューする <span aria-hidden="true">↗</span></button>
-              <p className="coming-soon">レビュー投稿機能は準備中です。</p>
+              <p className="field-help">平均評価・レビュー件数は集計機能の実装後に表示します。</p>
+              {authLoading || authError ? <button className="primary-button" disabled>{authLoading ? 'ログイン状態を確認中…' : 'ログイン状態を確認できませんでした'}</button>
+                : <Link className="primary-button" to={currentUser ? `/topics/${topic.id}/reviews/new` : '/login'}
+                  state={currentUser ? undefined : { returnTo: `/topics/${topic.id}/reviews/new` }}>「{topic.name}」をレビューする <span aria-hidden="true">↗</span></Link>}
             </div>
           </section>
           <section className="reviews-section" aria-labelledby="reviews-heading">
             <div className="section-heading">
               <div><p className="eyebrow">THE REVIEWS</p><h2 id="reviews-heading">このお題のレビュー</h2></div>
-              <span>{topic.reviewCount} 件</span>
+
             </div>
             <div className="reviews-empty">
               <span className="empty-symbol" aria-hidden="true">“</span>
-              <h3>まだレビューはありません。</h3>
-              <p>このお題へのレビューが投稿されると、ここに表示されます。</p>
+              <h3>レビュー一覧は準備中です。</h3>
+              <p>投稿したレビューは、投稿完了後の詳細画面で確認できます。</p>
             </div>
           </section>
           <Link className="back-link" to="/topics">← お題一覧へ戻る</Link>

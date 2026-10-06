@@ -5,7 +5,7 @@ using ReviewOgiri.Api.Authorization;
 
 namespace ReviewOgiri.Api.Data;
 
-/// <summary>Identityのユーザー・ロールと、お題・タグの保存設定をまとめる。</summary>
+/// <summary>Identityのユーザー・ロールと、お題・タグ・レビューの保存設定をまとめる。</summary>
 public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
 {
@@ -14,6 +14,8 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
     public DbSet<Tag> Tags => Set<Tag>();
 
     public DbSet<TopicTag> TopicTags => Set<TopicTag>();
+
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -51,6 +53,30 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
         {
             entity.Property(tag => tag.Name).HasMaxLength(50).IsRequired();
             entity.HasIndex(tag => tag.Name).IsUnique();
+        });
+
+        builder.Entity<Review>(entity =>
+        {
+            entity.Property(review => review.Id).UseIdentityByDefaultColumn();
+            entity.Property(review => review.AuthorId).IsRequired();
+            entity.Property(review => review.Title).HasMaxLength(50).IsRequired();
+            entity.Property(review => review.Body).HasMaxLength(3000).IsRequired();
+            entity.Property(review => review.CreatedAt).HasDefaultValueSql("now()");
+            // 二重送信や同時投稿でも、同じ投稿者のお題へのレビューは1件にする。
+            entity.HasIndex(review => new { review.TopicId, review.AuthorId }).IsUnique();
+            entity.ToTable("Reviews", table =>
+            {
+                table.HasCheckConstraint("CK_Reviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_Reviews_Title_NotBlank", "length(btrim(\"Title\", E' \\t\\n\\r')) > 0");
+                table.HasCheckConstraint("CK_Reviews_Body_NotBlank", "length(btrim(\"Body\", E' \\t\\n\\r')) > 0");
+            });
+            // お題は論理削除、退会ユーザーは識別子を残す。物理削除によるレビュー消失を防ぐ。
+            entity.HasOne(review => review.Topic).WithMany().HasForeignKey(review => review.TopicId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(review => review.Author).WithMany().HasForeignKey(review => review.AuthorId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // 投稿者が退会してもレビューは残す。削除済みのお題だけを公開取得・集計から除く。
+            entity.HasQueryFilter(review => review.Topic.DeletedAt == null);
         });
 
         builder.Entity<TopicTag>(entity =>

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { getCurrentUser, logout, type CurrentUser } from './authApi'
+import { ReviewPostPage } from './ReviewPostPage'
+import { ReviewDetailPage } from './ReviewDetailPage'
 import { LoginPage } from './LoginPage'
 import { TopicListPage } from './TopicListPage'
 import { TopicDetailPage } from './TopicDetailPage'
@@ -25,10 +27,12 @@ function AdminOnly({ currentUser, authLoading, authError, children }: {
 }
 
 /** 公開画面とログイン画面を切り替え、Cookieの認証状態を表示に反映する。 */
-export default function App() {
+function AppContent() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState(false)
+  const leaveGuard = useRef<(() => boolean) | null>(null)
+  const onLeaveGuardChange = useCallback((guard: (() => boolean) | null) => { leaveGuard.current = guard }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -40,17 +44,20 @@ export default function App() {
   }, [])
 
   async function handleLogout() {
+    if (leaveGuard.current && !leaveGuard.current()) return
     await logout()
     setCurrentUser(null)
   }
 
   return (
-    <BrowserRouter>
+    <>
       <SiteHeader currentUser={currentUser} authLoading={authLoading} onLogout={handleLogout} />
       <Routes>
         <Route path="/" element={<Navigate to="/topics" replace />} />
         <Route path="/topics" element={<TopicListPage />} />
-        <Route path="/topics/:id" element={<TopicDetailPage />} />
+        <Route path="/topics/:id" element={<TopicDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
+        <Route path="/topics/:id/reviews/new" element={<ReviewPostPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange} />} />
+        <Route path="/reviews/:id" element={<ReviewDetailPage />} />
         <Route path="/login" element={<LoginPage currentUser={currentUser} authLoading={authLoading}
           authError={authError} onLogin={setCurrentUser} />} />
         <Route path="/register" element={<RegisterPage currentUser={currentUser} authLoading={authLoading} />} />
@@ -67,6 +74,12 @@ export default function App() {
         <div><Link to="/topics">参考になった？</Link><span>レビューされないものを、レビューするサイト。</span></div>
         <nav className="footer-policy-links" aria-label="サイトの規約"><Link to="/terms">利用規約</Link><Link to="/privacy">プライバシーポリシー</Link></nav>
       </footer>
-    </BrowserRouter>
+    </>
   )
+}
+
+/** データルーターで入力中の画面離脱をブロックできるようにする。 */
+export default function App() {
+  const [router] = useState(() => createBrowserRouter([{ path: "*", element: <AppContent /> }]))
+  return <RouterProvider router={router} />
 }
