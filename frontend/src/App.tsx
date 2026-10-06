@@ -12,6 +12,7 @@ import { AdminTopicListPage } from './AdminTopicListPage'
 import { AdminTopicCreatePage } from './AdminTopicCreatePage'
 import { RegisterPage } from './RegisterPage'
 import { ConfirmEmailPage, VerifyEmailPage } from './EmailConfirmationPages'
+import { PageScroll } from './PageScroll'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -52,6 +53,7 @@ function AppContent() {
 
   return (
     <>
+      <PageScroll />
       <SiteHeader currentUser={currentUser} authLoading={authLoading} onLogout={handleLogout} />
       <Routes>
         <Route path="/" element={<Navigate to="/topics" replace />} />
