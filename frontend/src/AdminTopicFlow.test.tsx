@@ -26,9 +26,9 @@ it('管理者が画像とタグを登録し、管理一覧で新しいお題を�
     if (url === '/api/auth/me') return Promise.resolve(response(admin))
     if (url === '/api/auth/csrf') return Promise.resolve(response({ token: 'token' }))
     if (url === '/api/admin/topics') return Promise.resolve(response({ id: 1 }, 201))
-    if (url === '/api/topics?page=1') return Promise.resolve(response({ items: [{
+    if (url === '/api/admin/topics?page=1') return Promise.resolve(response({ items: [{
       id: 1, name: '行けたら行く', imageUrl: '/api/topics/1/image',
-      tags: ['言葉'],
+      tags: ['言葉'], isPublished: true,
       createdAt: '2026-09-26T00:00:00Z', averageRating: null, reviewCount: 0,
     }], page: 1, pageSize: 24, totalCount: 1 }))
     throw new Error(`Unexpected request: ${url} ${options?.method ?? 'GET'}`)
@@ -110,15 +110,15 @@ it('入力不足は送信前に表示する', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
-const editable = { id: 1, name: '重力', imageUrl: '/api/topics/1/image', tags: ['自然'], version: 'version-1' }
+const editable = { id: 1, name: '重力', imageUrl: '/api/topics/1/image', tags: ['自然'], version: 'version-1', isPublished: true }
 
-function mockEdit(status = 204, errors: Record<string, readonly string[]> = {}) {
+function mockEdit(status = 204, errors: Record<string, readonly string[]> = {}, topic = editable) {
   const mock = vi.fn((url: string, options?: RequestInit) => {
     if (url === '/api/auth/me') return Promise.resolve(response(admin))
     if (url === '/api/auth/csrf') return Promise.resolve(response({ token: 'token' }))
     if (url === '/api/admin/topics/1' && options?.method === 'PUT') return Promise.resolve(response({ errors }, status))
-    if (url === '/api/admin/topics/1') return Promise.resolve(response(editable))
-    if (url === '/api/topics?page=1') return Promise.resolve(response({ items: [{ ...editable, createdAt: '2026-10-01', reviewCount: 0 }], page: 1, pageSize: 24, totalCount: 1 }))
+    if (url === '/api/admin/topics/1') return Promise.resolve(response(topic))
+    if (url === '/api/admin/topics?page=1') return Promise.resolve(response({ items: [{ ...topic, createdAt: '2026-10-01', reviewCount: 0 }], page: 1, pageSize: 24, totalCount: 1 }))
     throw new Error('Unexpected request ' + url)
   })
   vi.stubGlobal('fetch', mock)
@@ -244,4 +244,61 @@ it('編集保存中は二重送信と離脱を止める', async () => {
   expect(mock.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1)
   complete(response(null, 204))
   await screen.findByRole('status')
+})
+
+it.each([false, true])('新規登録の公開スイッチは初期値オフで、保存した公開状態%sを管理一覧に表示する', async isPublished => {
+  const mock = vi.fn((url: string, options?: RequestInit) => Promise.resolve(url === '/api/auth/me' ? response(admin)
+    : url === '/api/auth/csrf' ? response({ token: 'token' })
+      : url === '/api/admin/topics' && options?.method === 'POST' ? response({ id: 1 }, 201)
+        : response({ items: [{ ...editable, isPublished, createdAt: '2026-10-01', reviewCount: 0 }], totalCount: 1, page: 1, pageSize: 24 })))
+  vi.stubGlobal('fetch', mock)
+  render(<App />)
+  const toggle = await screen.findByRole('switch', { name: '公開する' })
+  expect(toggle).not.toBeChecked()
+  if (isPublished) await userEvent.click(toggle)
+  await userEvent.type(screen.getByLabelText(/お題名/), '重力')
+  await userEvent.upload(screen.getByLabelText(/お題画像/), image)
+  await userEvent.click(screen.getByRole('button', { name: '登録する' }))
+  await screen.findByRole('heading', { name: '重力' })
+  expect(screen.getByText(isPublished ? '公開中' : '非公開')).toBeInTheDocument()
+  if (isPublished) expect(screen.getByRole('link', { name: '公開ページを見る' })).toHaveAttribute('href', '/topics/1')
+  else expect(screen.queryByRole('link', { name: '公開ページを見る' })).not.toBeInTheDocument()
+  // 管理一覧は公開用APIと分離し、非公開の内容も取得できる。
+  expect(mock.mock.calls.some(([url]) => url === '/api/admin/topics?page=1')).toBe(true)
+  const form = mock.mock.calls.find(([url]) => url === '/api/admin/topics')?.[1]?.body as FormData
+  expect(form.get('IsPublished')).toBe(String(isPublished))
+})
+
+it.each([false, true])('編集は保存済みの公開状態%sを表示し、スイッチだけの変更も保存する', async isPublished => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  const mock = mockEdit(204, {}, { ...editable, isPublished })
+  render(<App />)
+  const toggle = await screen.findByRole('switch', { name: '公開する' })
+  expect(toggle).toHaveProperty('checked', isPublished)
+  expect(screen.getByRole('button', { name: '変更を保存する' })).toBeDisabled()
+  await userEvent.click(toggle)
+  await userEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+  await screen.findByRole('status')
+  const form = mock.mock.calls.find(([, options]) => options?.method === 'PUT')?.[1]?.body as FormData
+  expect(form.get('IsPublished')).toBe(String(!isPublished))
+  expect(form.get('Name')).toBe(editable.name)
+  expect(form.get('Image')).toBeNull()
+  expect(form.getAll('Tags')).toEqual(editable.tags)
+})
+
+it('公開スイッチだけの変更でも離脱確認を行い、競合時は状態を保持する', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  mockEdit(409, { ExpectedVersion: ['別の画面で更新されています。'] })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('switch', { name: '公開する' }))
+    await userEvent.click(screen.getByRole('link', { name: 'キャンセル' }))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(window.location.pathname).toBe('/admin/topics/1/edit')
+    await userEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('別の画面で更新されています。')
+    expect(screen.getByRole('switch', { name: '公開する' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: '変更を保存する' })).toBeDisabled()
+  } finally { confirm.mockRestore() }
 })

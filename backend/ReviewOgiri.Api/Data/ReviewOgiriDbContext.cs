@@ -41,12 +41,13 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
             // 同時登録でもIDが重複しないよう、連番の採番はDBに任せる。
             entity.Property(topic => topic.Id).UseIdentityByDefaultColumn();
             entity.Property(topic => topic.Name).HasMaxLength(50).IsRequired();
-            // 削除済みのお題名は再利用できるよう、公開中のお題だけで重複を防ぐ。
+            // 非公開も重複判定に含め、削除済みのお題名だけを再利用できるようにする。
             entity.HasIndex(topic => topic.Name).IsUnique().HasFilter("\"DeletedAt\" IS NULL");
             entity.Property(topic => topic.ImageBlobName).IsRequired();
             entity.Property(topic => topic.CreatedAt).HasDefaultValueSql("now()");
-            // 通常の参照では論理削除済みのお題を表示しない。DB上の行は残す。
-            entity.HasQueryFilter(topic => topic.DeletedAt == null);
+            entity.Property(topic => topic.IsPublished).HasDefaultValue(false);
+            // 公開用の参照では非公開・削除済みのお題を除外する。DB上の行は残す。
+            entity.HasQueryFilter(topic => topic.DeletedAt == null && topic.IsPublished);
         });
 
         builder.Entity<Tag>(entity =>
@@ -75,15 +76,15 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(review => review.Author).WithMany().HasForeignKey(review => review.AuthorId)
                 .OnDelete(DeleteBehavior.Restrict);
-            // 投稿者が退会してもレビューは残す。削除済みのお題だけを公開取得・集計から除く。
-            entity.HasQueryFilter(review => review.Topic.DeletedAt == null);
+            // 投稿者が退会してもレビューは残す。非公開・削除済みのお題を公開取得・集計から除く。
+            entity.HasQueryFilter(review => review.Topic.DeletedAt == null && review.Topic.IsPublished);
         });
 
         builder.Entity<TopicTag>(entity =>
         {
             entity.HasKey(topicTag => new { topicTag.TopicId, topicTag.TagId });
             // お題だけが非表示でも関連付けが公開クエリに残らないよう揃える。
-            entity.HasQueryFilter(topicTag => topicTag.Topic.DeletedAt == null);
+            entity.HasQueryFilter(topicTag => topicTag.Topic.DeletedAt == null && topicTag.Topic.IsPublished);
             entity.HasOne(topicTag => topicTag.Topic)
                 .WithMany(topic => topic.TopicTags)
                 .HasForeignKey(topicTag => topicTag.TopicId);

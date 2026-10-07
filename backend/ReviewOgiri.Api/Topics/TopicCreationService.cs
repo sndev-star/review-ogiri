@@ -96,22 +96,23 @@ public sealed class TopicCreationService(
         {
             var rows = await db.Topics.FromSqlInterpolated(
                 $"SELECT * FROM \"Topics\" WHERE \"Id\" = {id.Value} AND \"DeletedAt\" IS NULL FOR UPDATE")
-                .ToListAsync(cancellationToken);
+                .IgnoreQueryFilters().ToListAsync(cancellationToken);
             if (rows.Count == 0) return new(null, false, [], true);
             topic = rows[0];
-            await db.Entry(topic).Collection(value => value.TopicTags).Query().Include(link => link.Tag).LoadAsync(cancellationToken);
+            await db.Entry(topic).Collection(value => value.TopicTags).Query().IgnoreQueryFilters().Include(link => link.Tag).LoadAsync(cancellationToken);
             if (request.ExpectedVersion != TopicEditResponse.VersionOf(topic))
                 return TopicCreationResult.Conflict(nameof(request.ExpectedVersion), "別の画面で更新されています。最新のお題を読み込み直してください。");
         }
         else topic = new Topic { CreatedAt = DateTimeOffset.UtcNow };
 
-        if (await db.Topics.AnyAsync(value => value.Name == name && value.Id != (id ?? 0), cancellationToken))
+        if (await db.Topics.IgnoreQueryFilters().AnyAsync(value => value.DeletedAt == null && value.Name == name && value.Id != (id ?? 0), cancellationToken))
             return TopicCreationResult.Conflict(nameof(request.Name), "同じ名前のお題が既にあります。");
 
         // 既存タグを共有し、新しいタグだけをお題とともに保存する。
         var existingTags = await db.Tags.Where(tag => tags.Contains(tag.Name)).ToListAsync(cancellationToken);
         var tagsByName = existingTags.ToDictionary(tag => tag.Name, StringComparer.Ordinal);
         topic.Name = name;
+        topic.IsPublished = request.IsPublished;
         // 既存のタグ自体は共有されているため消さず、このお題との関連だけを変更する。
         foreach (var link in topic.TopicTags.Where(link => !tags.Contains(link.Tag.Name)).ToArray())
         {

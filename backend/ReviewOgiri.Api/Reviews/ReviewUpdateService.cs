@@ -36,7 +36,7 @@ public sealed class ReviewUpdateService(ReviewOgiriDbContext db)
         // 更新完了までお題行を共有ロックし、途中の削除・非公開化との競合を防ぐ。
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var topic = await db.Topics.FromSqlInterpolated(
-            $"SELECT * FROM \"Topics\" WHERE \"Id\" = {review.TopicId} AND \"DeletedAt\" IS NULL FOR SHARE")
+            $"SELECT * FROM \"Topics\" WHERE \"Id\" = {review.TopicId} AND \"DeletedAt\" IS NULL AND \"IsPublished\" = TRUE FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (topic is null) return new(ReviewUpdateStatus.NotFound);
         var now = DateTimeOffset.UtcNow;

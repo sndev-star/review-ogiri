@@ -11,6 +11,7 @@ public sealed record ReviewPageResponse(IReadOnlyList<ReviewSummaryResponse> Ite
 
 /// <summary>公開中のお題のレビュー一覧を認証なしで閲覧する。</summary>
 [ApiController]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class ReviewListController(ReviewOgiriDbContext db) : ControllerBase
 {
     private const int PageSize = 6;

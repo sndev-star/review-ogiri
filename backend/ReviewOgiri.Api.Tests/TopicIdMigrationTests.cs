@@ -68,11 +68,13 @@ public class TopicIdMigrationTests
                 Assert.Equal("active.png", topics[0].ImageBlobName);
                 Assert.Equal(DateTimeOffset.Parse("2026-09-01T00:00:00Z"), topics[0].CreatedAt);
                 Assert.Null(topics[0].DeletedAt);
+                Assert.True(topics[0].IsPublished);
                 Assert.Equal(2, topics[1].Id);
                 Assert.Equal("削除済みのお題", topics[1].Name);
                 Assert.Equal("deleted.png", topics[1].ImageBlobName);
                 Assert.Equal(DateTimeOffset.Parse("2026-09-02T00:00:00Z"), topics[1].CreatedAt);
                 Assert.Equal(DateTimeOffset.Parse("2026-09-03T00:00:00Z"), topics[1].DeletedAt);
+                Assert.False(topics[1].IsPublished);
                 Assert.All(topics, topic =>
                 {
                     var link = Assert.Single(topic.TopicTags);
@@ -86,11 +88,12 @@ public class TopicIdMigrationTests
             db.Topics.Add(next);
             await db.SaveChangesAsync();
             Assert.Equal(hasExistingTopics ? 3 : 1, next.Id);
+            Assert.False(next.IsPublished);
             Assert.Equal(next.Id, Assert.Single(next.TopicTags).TopicId);
 
             db.Topics.Add(new Topic { Name = "次のお題", ImageBlobName = "next.png", CreatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
-            Assert.Equal(next.Id + 1, await db.Topics.MaxAsync(topic => topic.Id));
+            Assert.Equal(next.Id + 1, await db.Topics.IgnoreQueryFilters().MaxAsync(topic => topic.Id));
         }
         finally
         {

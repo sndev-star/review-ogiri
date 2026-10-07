@@ -99,6 +99,7 @@ public class TopicBrowsingTests
 
     private static Topic NewTopic(int index) => new()
     {
+        IsPublished = true,
         Name = "閲覧テスト-" + index + "-" + Guid.NewGuid().ToString("N"),
         ImageBlobName = Guid.NewGuid().ToString("N") + ".png",
         CreatedAt = DateTimeOffset.UtcNow.AddMinutes(index)

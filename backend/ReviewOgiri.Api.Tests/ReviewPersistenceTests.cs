@@ -84,7 +84,7 @@ public class ReviewPersistenceTests
         db.ChangeTracker.Clear();
         // 別の投稿者なら同じお題に、同じ投稿者なら別のお題に投稿できる。
         db.Users.Add(new ApplicationUser { Id = "second-author", DisplayName = "別の投稿者" });
-        var otherTopic = new Topic { Name = "別のお題", ImageBlobName = "other.png" };
+        var otherTopic = new Topic { Name = "別のお題", ImageBlobName = "other.png", IsPublished = true };
         db.Topics.Add(otherTopic);
         await db.SaveChangesAsync();
         var otherAuthorReview = store.NewReview();
@@ -154,14 +154,16 @@ public class ReviewPersistenceTests
                 var migrator = db.GetService<IMigrator>();
                 await migrator.MigrateAsync("20261005070648_UseSequentialTopicIds");
                 db.Users.Add(new ApplicationUser { Id = "existing-author", DisplayName = "既存の投稿者" });
-                var topic = new Topic { Name = "既存のお題", ImageBlobName = "existing.png" };
-                db.Topics.Add(topic);
                 await db.SaveChangesAsync();
+                // 旧スキーマには公開状態の列がないため、移行前データはSQLで登録する。
+                await using var seedTopic = new NpgsqlCommand("INSERT INTO \"Topics\" (\"Name\", \"ImageBlobName\") VALUES ('既存のお題', 'existing.png') RETURNING \"Id\"", connection);
+                var topicId = (int)(await seedTopic.ExecuteScalarAsync())!;
                 await migrator.MigrateAsync();
                 db.ChangeTracker.Clear();
                 Assert.Equal("既存の投稿者", (await db.Users.SingleAsync()).DisplayName);
                 Assert.Equal("existing.png", (await db.Topics.SingleAsync()).ImageBlobName);
-                return new TestStore(admin, connection, schema, db, topic.Id);
+                Assert.True((await db.Topics.SingleAsync()).IsPublished);
+                return new TestStore(admin, connection, schema, db, topicId);
             }
             catch { await store.DisposeAsync(); throw; }
         }

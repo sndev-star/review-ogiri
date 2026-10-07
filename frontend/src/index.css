@@ -165,6 +165,17 @@ h1, h2, h3, p { margin-top: 0; }
 .admin-topic-row p { margin: 0; color: #888a82; font-size: 12px; }
 .admin-topic-row a { color: #bf5735; font-size: 13px; font-weight: 700; }
 .admin-topic-row > .admin-topic-actions { flex: 0 0 auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.publication-status { display: inline-block; margin-bottom: 8px; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; }
+.publication-status.published { color: #365a3b; background: #e6f0e4; }
+.publication-status.private { color: #625d53; background: #e9e5de; }
+.topic-field .publication-switch { display: inline-flex; align-items: center; gap: 12px; position: relative; cursor: pointer; }
+.publication-switch input { position: absolute; opacity: 0; width: 44px; height: 26px; margin: 0; }
+.switch-track { width: 44px; height: 26px; border-radius: 13px; background: #85827b; position: relative; }
+.switch-track::after { content: ''; position: absolute; width: 20px; height: 20px; top: 3px; left: 3px; border-radius: 50%; background: white; }
+.publication-switch input:checked + .switch-track { background: #b94e2e; }
+.publication-switch input:checked + .switch-track::after { left: 21px; }
+.publication-switch input:focus-visible + .switch-track { outline: 3px solid #292924; outline-offset: 3px; }
+.publication-switch:has(input:disabled) { opacity: .6; cursor: default; }
 .form-success { padding: 13px 16px; border-radius: 6px; color: #365b3a; background: #e8f3e8; font-size: 13px; }
 .topic-form { max-width: 760px; padding: 32px; border: 1px solid #e8e3da; border-radius: 12px; background: #fff; }
 .topic-field { margin-bottom: 30px; }

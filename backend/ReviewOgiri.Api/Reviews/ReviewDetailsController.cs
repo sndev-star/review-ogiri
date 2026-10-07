@@ -12,6 +12,7 @@ public sealed record ReviewDetailResponse(int Id, int TopicId, string TopicName,
 
 /// <summary>投稿後の閲覧と、自分の投稿の有無を確認する。</summary>
 [ApiController]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager<ApplicationUser> users) : ControllerBase
 {
     /// <summary>公開中のお題に属するレビューを、認証なしで全文取得する。</summary>
@@ -21,7 +22,7 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
     [HttpGet("api/reviews/{id:int:min(1)}")]
     public async Task<ActionResult<ReviewDetailResponse>> GetAsync(int id, CancellationToken cancellationToken)
     {
-        // お題の削除はクエリフィルターで非公開にする。退会後は氏名を公開せずレビューを残す。
+        // 非公開・削除済みのお題のレビューは返さない。退会後は氏名を公開せずレビューを残す。
         var review = await db.Reviews.AsNoTracking().Include(value => value.Author)
             .Include(value => value.Topic).ThenInclude(topic => topic.TopicTags).ThenInclude(link => link.Tag)
             .SingleOrDefaultAsync(value => value.Id == id, cancellationToken);

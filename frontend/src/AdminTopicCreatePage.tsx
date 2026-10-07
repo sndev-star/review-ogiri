@@ -18,8 +18,8 @@ function imageError(file: File | null): string | undefined {
 }
 
 /** APIと同じ入力制限を先に確認し、登録後は管理一覧へ戻る。 */
-export function AdminTopicCreatePage() {
-  return <AdminTopicForm />
+export function AdminTopicCreatePage({ onLeaveGuardChange }: { onLeaveGuardChange?: (guard: (() => boolean) | null) => void }) {
+  return <AdminTopicForm onLeaveGuardChange={onLeaveGuardChange} />
 }
 
 /** 登録・編集で入力欄を共用し、編集時は画像の維持と入力中の離脱確認に対応する。 */
@@ -35,12 +35,13 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
   const [submitting, setSubmitting] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [expired, setExpired] = useState(false)
+  const [isPublished, setIsPublished] = useState(topic?.isPublished ?? false)
   const sending = useRef(false)
   const saved = useRef(false)
   const imageInput = useRef<HTMLInputElement>(null)
-  const dirty = Boolean(topic && (name !== topic.name || image || tagInput.trim() ||
-    JSON.stringify([...tags].sort()) !== JSON.stringify([...topic.tags].sort())))
-  const blocker = useBlocker(() => Boolean(topic) && !saved.current && (dirty || sending.current))
+  const dirty = Boolean(name !== (topic?.name ?? '') || image || tagInput.trim() || isPublished !== (topic?.isPublished ?? false) ||
+    JSON.stringify([...tags].sort()) !== JSON.stringify([...(topic?.tags ?? [])].sort()))
+  const blocker = useBlocker(() => !saved.current && (dirty || sending.current))
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (sending.current) blocker.reset()
@@ -48,7 +49,7 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
     else blocker.reset()
   }, [blocker])
   useEffect(() => {
-    if (!topic || !onLeaveGuardChange) return
+    if (!onLeaveGuardChange) return
     onLeaveGuardChange(() => !sending.current && (!dirty || window.confirm('入力内容が失われます。ログアウトしますか？')))
     return () => onLeaveGuardChange(null)
   }, [topic, dirty, submitting, onLeaveGuardChange])
@@ -96,8 +97,8 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
     sending.current = true
     setSubmitting(true)
     try {
-      if (topic) await updateTopic(topic, trimmedName, image, allTags)
-      else await createTopic(trimmedName, image!, allTags)
+      if (topic) await updateTopic(topic, trimmedName, image, allTags, isPublished)
+      else await createTopic(trimmedName, image!, allTags, isPublished)
       saved.current = true
       navigate(topic ? '/admin/topics?updated=1' : '/admin/topics?created=1', { replace: true })
     } catch (cause) {
@@ -171,7 +172,15 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
           ))}</ul>}
         </div>
 
-        <p className="topic-form-note">平均評価・レビュー数は登録後にレビューから自動計算されます。</p>
+        <div className="topic-field">
+          <label className="publication-switch" htmlFor="topic-published">
+            <input id="topic-published" type="checkbox" role="switch" checked={isPublished} disabled={submitting}
+              aria-describedby="topic-publication-help" onChange={event => setIsPublished(event.target.checked)} />
+            <span className="switch-track" aria-hidden="true" /><span>公開する</span>
+          </label>
+          <p className="field-help" id="topic-publication-help">{isPublished ? '保存すると公開一覧に表示されます。' : '非公開で保存します。管理画面から後で公開できます。'}非公開のお題と関連レビューは閲覧・投稿・編集できません。データは保持されます。</p>
+        </div>
+        <p className="topic-form-note">平均評価・レビュー数はレビューから自動計算されます。</p>
         {submitError && <p className="form-error" role="alert">{submitError}</p>}
         {topic && expired && <Link to="/login" state={{ returnTo: `/admin/topics/${topic.id}/edit`, reauthenticate: true }}>再ログインする</Link>}
         {unavailable && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。再読み込みしますか？')) window.location.reload() }}>再読み込み</button>}

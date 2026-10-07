@@ -73,7 +73,7 @@ function AppContent() {
         <Route path="/terms" element={<main className="page-shell" aria-label="利用規約" />} />
         <Route path="/privacy" element={<main className="page-shell" aria-label="プライバシーポリシー" />} />
         <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage /></AdminOnly>} />
-        <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage /></AdminOnly>} />
+        <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="/admin/topics/:id/edit" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicEditPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="*" element={<Navigate to="/topics" replace />} />
       </Routes>

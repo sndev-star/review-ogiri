@@ -290,6 +290,61 @@ public class AdminTopicCreationTests
         finally { await CleanupEditAsync(app, id, prefix); }
     }
 
+    [Fact(DisplayName = "非公開登録は公開APIに出ず管理者だけが取得でき再公開時に同じデータを表示する")]
+    public async Task Publication_DefaultPrivate_AdminAccessAndRepublish()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin", tags: [prefix], isPublished: null);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            Assert.False(initial.IsPublished);
+            Assert.Equal([prefix], initial.Tags);
+            Assert.Equal($"/api/admin/topics/{id}/image", initial.ImageUrl);
+            foreach (var url in new[] { $"/api/topics/{id}", $"/api/topics/{id}/image", $"/api/topics/{id}/reviews" })
+            {
+                using var hidden = await client.GetAsync(url);
+                Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            }
+            var published = await client.GetFromJsonAsync<TopicPageResponse>("/api/topics");
+            Assert.DoesNotContain(published!.Items, value => value.Id == id);
+            foreach (var role in new string?[] { null, "Member", "Admin" })
+            {
+                foreach (var path in new[] { Endpoint, initial.ImageUrl })
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    if (role is not null) request.Headers.Add("X-Test-Role", role);
+                    using var response = await client.SendAsync(request);
+                    Assert.Equal(role is null ? HttpStatusCode.Unauthorized : role == "Member" ? HttpStatusCode.Forbidden : HttpStatusCode.OK, response.StatusCode);
+                    if (role == "Admin" && path == Endpoint)
+                    {
+                        var page = (await response.Content.ReadFromJsonAsync<AdminTopicPageResponse>())!;
+                        Assert.False(Assert.Single(page.Items, value => value.Id == id).IsPublished);
+                    }
+                }
+            }
+            using var duplicate = await PostAsync(client, prefix, "Admin");
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            using var publish = await PostAsync(client, prefix, "Admin", tags: [prefix], includeImage: false, id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.NoContent, publish.StatusCode);
+            var detail = await client.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{id}");
+            Assert.Equal(prefix, detail!.Name);
+            Assert.Equal([prefix], detail.Tags);
+            Assert.Equal(1, images.UploadCount);
+            Assert.Empty(images.Deleted);
+            // 公開状態だけの変更でも以前のフォームを競合として拒否する。
+            using var stale = await PostAsync(client, prefix, "Admin", includeImage: false, id: id, version: initial.Version, isPublished: false);
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
     private static async Task<TopicEditResponse> ReadEditAsync(HttpClient client, int id)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}/{id}");
@@ -348,10 +403,11 @@ public class AdminTopicCreationTests
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string name, string? role,
         string[]? tags = null, bool includeImage = true, byte[]? imageBytes = null,
-        string fileName = "image.png", bool includeCsrf = true, int? id = null, string? version = null)
+        string fileName = "image.png", bool includeCsrf = true, int? id = null, string? version = null, bool? isPublished = true)
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(name), "Name");
+        if (isPublished.HasValue) form.Add(new StringContent(isPublished.Value.ToString()), "IsPublished");
         if (version is not null) form.Add(new StringContent(version), "ExpectedVersion");
         foreach (var tag in tags ?? [])
             form.Add(new StringContent(tag), "Tags");
@@ -400,7 +456,7 @@ public class AdminTopicCreationTests
         }
 
         public Task<Stream?> OpenReadAsync(string blobName, CancellationToken cancellationToken) =>
-            Task.FromResult<Stream?>(null);
+            Task.FromResult<Stream?>(new MemoryStream(PngImage));
     }
 
     private sealed class TestAuthHandler(

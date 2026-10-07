@@ -365,6 +365,85 @@ public class ReviewCreationTests
 
     private static object ValidInput() => new { rating = 3, title = "タイトル", body = "本文" };
 
+    [Theory(DisplayName = "非公開のお題は投稿者本人と管理者にもレビューを非表示にし保存を拒否、再公開で復帰する")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publication_HidesReviewsAndRejectsWrites_ThenRestores(bool admin)
+    {
+        await using var session = await Session.CreateAsync(admin);
+        using var createdResponse = await session.PostAsync(new { rating = 4, title = "維持するタイトル", body = "維持する本文" });
+        var created = (await createdResponse.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        using var scope = session.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        var originalTopic = await db.Topics.AsNoTracking().SingleAsync(value => value.Id == session.TopicId);
+        await db.Topics.Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.IsPublished, false));
+        using var anonymous = session.App.CreateClient();
+        foreach (var client in new[] { session.Client, anonymous })
+        {
+            foreach (var url in new[] { $"/api/topics/{session.TopicId}", $"/api/topics/{session.TopicId}/image",
+                session.Endpoint, $"/api/reviews/{created.Id}" })
+            {
+                using var hidden = await client.GetAsync(url);
+                Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            }
+        }
+        using var mine = await session.Client.GetAsync(session.Endpoint + "/mine");
+        Assert.Equal(HttpStatusCode.NotFound, mine.StatusCode);
+        using var edit = await session.PutAsync(created.Id, new { rating = 1, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null });
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
+        using var post = await session.PostAsync(new { rating = 3, title = "新規", body = "新規" });
+        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        var stored = await db.Reviews.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == created.Id);
+        Assert.Equal(created.Body, stored.Body);
+        Assert.Equal(created.CreatedAt, stored.CreatedAt);
+        Assert.Null(stored.UpdatedAt);
+        Assert.Equal(1, await session.CountAsync());
+        var hiddenTopic = await db.Topics.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == session.TopicId);
+        Assert.Equal(originalTopic.CreatedAt, hiddenTopic.CreatedAt);
+        Assert.Equal(originalTopic.ImageBlobName, hiddenTopic.ImageBlobName);
+        using var management = await session.Client.GetAsync($"/api/admin/topics/{session.TopicId}");
+        Assert.Equal(admin ? HttpStatusCode.OK : HttpStatusCode.Forbidden, management.StatusCode);
+        await db.Topics.IgnoreQueryFilters().Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.IsPublished, true));
+        var detail = (await session.Client.GetFromJsonAsync<ReviewDetailResponse>($"/api/reviews/{created.Id}"))!;
+        Assert.Equal(created.Body, detail.Body);
+        var topic = (await anonymous.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{session.TopicId}"))!;
+        Assert.Equal(4, topic.AverageRating);
+        Assert.Equal(1, topic.ReviewCount);
+    }
+
+    [Fact(DisplayName = "非公開化がロックを先に取得した場合は待機中のレビュー投稿と編集を保存しない")]
+    public async Task Publication_ConcurrentWritesWaitAndRejectAfterUnpublishing()
+    {
+        await using var session = await Session.CreateAsync();
+        using var create = await session.PostAsync(new { rating = 3, title = "元のタイトル", body = "元の本文" });
+        var review = (await create.Content.ReadFromJsonAsync<CreatedReviewResponse>())!;
+        var token = await session.GetTokenAsync();
+        using var scope = session.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // 管理者の非公開化と同じ行ロックを保持し、両リクエストが実際に待機したことをDBで確認する。
+        await db.Topics.FromSqlInterpolated($"SELECT * FROM \"Topics\" WHERE \"Id\" = {session.TopicId} FOR UPDATE").ToListAsync();
+        var posting = session.PostAsync(new { rating = 5, title = "追加", body = "追加" }, token);
+        var editing = session.PutAsync(review.Id, new { rating = 1, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null }, token);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (true)
+        {
+            // pg_stat_activityの統計スナップショットは同一トランザクション内で保持されるため更新する。
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_stat_clear_snapshot()", timeout.Token);
+            var waiting = await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))").SingleAsync(timeout.Token);
+            if (waiting >= 2) break;
+            await Task.Delay(25, timeout.Token);
+        }
+        await db.Topics.Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.IsPublished, false));
+        await transaction.CommitAsync();
+        using var post = await posting;
+        using var edit = await editing;
+        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
+        Assert.Equal(1, await session.CountAsync());
+        Assert.Equal(review.Body, (await db.Reviews.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == review.Id)).Body);
+    }
+
     private sealed class Session(WebApplicationFactory<Program> app, HttpClient client, string authorId, int topicId) : IAsyncDisposable
     {
         public WebApplicationFactory<Program> App { get; } = app;
@@ -422,7 +501,7 @@ public class ReviewCreationTests
             Assert.True((await users.CreateAsync(user, password)).Succeeded);
             if (admin) Assert.True((await users.AddToRoleAsync(user, AuthorizationPolicies.AdminRole)).Succeeded);
             var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
-            var topic = new Topic { Name = "投稿API-" + Guid.NewGuid().ToString("N"), ImageBlobName = "test.png" };
+            var topic = new Topic { Name = "投稿API-" + Guid.NewGuid().ToString("N"), ImageBlobName = "test.png", IsPublished = true };
             db.Topics.Add(topic);
             await db.SaveChangesAsync();
             var session = new Session(app, client, user.Id, topic.Id);

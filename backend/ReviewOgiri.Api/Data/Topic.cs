@@ -12,6 +12,9 @@ public class Topic
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    // 非公開でも関連データは保持し、管理画面から再公開できる。
+    public bool IsPublished { get; set; }
+
     // 削除後も参照関係を保てるよう、行を消さずに公開対象から外す。
     public DateTimeOffset? DeletedAt { get; set; }
 

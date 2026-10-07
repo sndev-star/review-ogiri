@@ -6,6 +6,7 @@ namespace ReviewOgiri.Api.Topics;
 
 /// <summary>公開中のお題を認証なしで閲覧するAPI。</summary>
 [ApiController]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/topics")]
 public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore images) : ControllerBase
 {
@@ -24,7 +25,7 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
         if (page < 1 || (long)(page - 1) * PageSize > int.MaxValue)
             return BadRequest("ページ番号は1以上の有効な値を指定してください。");
 
-        // EF Coreのクエリフィルターで論理削除済みのお題を公開対象から除外する。
+        // EF Coreのクエリフィルターで非公開・削除済みのお題を公開対象から除外する。
         var query = db.Topics.AsNoTracking();
         var totalCount = await query.CountAsync(cancellationToken);
         var topics = await query

@@ -1,7 +1,15 @@
 import { getCsrfToken } from './authApi'
 
 export type TopicFields = 'Name' | 'Image' | 'Tags' | 'ExpectedVersion'
-export type EditableTopic = { id: number; name: string; imageUrl: string; tags: string[]; version: string }
+export type EditableTopic = { id: number; name: string; imageUrl: string; tags: string[]; version: string; isPublished: boolean }
+export type AdminTopicPage = { items: (Omit<EditableTopic, 'version'> & { createdAt: string; reviewCount: number })[]; page: number; pageSize: number; totalCount: number }
+
+/** 非公開を含む管理専用一覧。公開用APIへは非公開情報を返さない。 */
+export async function getAdminTopics(page: number, signal: AbortSignal): Promise<AdminTopicPage> {
+  const response = await fetch(`/api/admin/topics?page=${page}`, { credentials: 'same-origin', signal })
+  if (!response.ok) throw new TopicCreateError(response.status, {})
+  return response.json() as Promise<AdminTopicPage>
+}
 
 /** 管理者の編集フォーム用に現在の内容と上書き防止用の版を取得する。 */
 export async function getEditableTopic(id: string, signal: AbortSignal): Promise<EditableTopic | null> {
@@ -11,8 +19,8 @@ export async function getEditableTopic(id: string, signal: AbortSignal): Promise
   return response.json() as Promise<EditableTopic>
 }
 
-export async function updateTopic(topic: EditableTopic, name: string, image: File | null, tags: string[]): Promise<void> {
-  await saveTopic(name, image, tags, topic)
+export async function updateTopic(topic: EditableTopic, name: string, image: File | null, tags: string[], isPublished: boolean): Promise<void> {
+  await saveTopic(name, image, tags, isPublished, topic)
 }
 
 export class TopicCreateError extends Error {
@@ -27,16 +35,17 @@ export class TopicCreateError extends Error {
 }
 
 /** 管理者のCookieと偽装送信対策トークンを付けて画像付きのお題を登録する。 */
-export async function createTopic(name: string, image: File, tags: string[]): Promise<number> {
-  const response = await saveTopic(name, image, tags)
+export async function createTopic(name: string, image: File, tags: string[], isPublished: boolean): Promise<number> {
+  const response = await saveTopic(name, image, tags, isPublished)
   const result = (await response.json()) as { id: number }
   return result.id
 }
 
-async function saveTopic(name: string, image: File | null, tags: string[], topic?: EditableTopic): Promise<Response> {
+async function saveTopic(name: string, image: File | null, tags: string[], isPublished: boolean, topic?: EditableTopic): Promise<Response> {
   const token = await getCsrfToken()
   const form = new FormData()
   form.append('Name', name)
+  form.append('IsPublished', String(isPublished))
   if (image) form.append('Image', image)
   if (topic) form.append('ExpectedVersion', topic.version)
   tags.forEach(tag => form.append('Tags', tag))

@@ -104,7 +104,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
         setErrors(cause.fieldErrors)
         if (cause.status === 401) { setExpired(true); setMessage('ログインが切れました。再度ログインしてください。') }
         else if (cause.status === 403) setMessage('このレビューを編集する権限がありません。')
-        else if (cause.status === 404) setMessage(review ? 'レビューまたはお題が削除された可能性があります。' : 'お題が削除された可能性があります。お題一覧をご確認ください。')
+        else if (cause.status === 404) setMessage(review ? 'レビューまたはお題が非公開になったか、削除された可能性があります。変更内容は保存されていません。' : 'お題が非公開になったか、削除された可能性があります。お題一覧をご確認ください。')
         else if (cause.status === 409 && review) { setEditConflict(true); setMessage('別の画面で更新されています。入力内容を確認してから再読み込みしてください。変更内容は保存されていません。') }
         else if (cause.status === 409) {
           setMessage('このお題には投稿済みです。入力内容は保存されていません。')

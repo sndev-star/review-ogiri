@@ -22,7 +22,7 @@ public sealed class ReviewCreationService(ReviewOgiriDbContext db)
         // 確認から保存までお題行を共有ロックする。並行投稿は許し、削除・非公開化の更新は完了まで待たせる。
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var topic = await db.Topics.FromSqlInterpolated(
-            $"SELECT * FROM \"Topics\" WHERE \"Id\" = {topicId} AND \"DeletedAt\" IS NULL FOR SHARE")
+            $"SELECT * FROM \"Topics\" WHERE \"Id\" = {topicId} AND \"DeletedAt\" IS NULL AND \"IsPublished\" = TRUE FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (topic is null) return new(ReviewCreationStatus.TopicNotFound);
 
