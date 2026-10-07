@@ -164,6 +164,7 @@ h1, h2, h3, p { margin-top: 0; }
 .admin-topic-row h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
 .admin-topic-row p { margin: 0; color: #888a82; font-size: 12px; }
 .admin-topic-row a { color: #bf5735; font-size: 13px; font-weight: 700; }
+.admin-topic-row > .admin-topic-actions { flex: 0 0 auto; display: flex; gap: 16px; flex-wrap: wrap; }
 .form-success { padding: 13px 16px; border-radius: 6px; color: #365b3a; background: #e8f3e8; font-size: 13px; }
 .topic-form { max-width: 760px; padding: 32px; border: 1px solid #e8e3da; border-radius: 12px; background: #fff; }
 .topic-field { margin-bottom: 30px; }
@@ -257,6 +258,8 @@ h1, h2, h3, p { margin-top: 0; }
   .admin-topic-row { gap: 12px; flex-wrap: wrap; }
   .admin-topic-row img { width: 86px; }
   .admin-topic-row a { margin-left: 98px; }
+  .admin-topic-row > .admin-topic-actions { width: 100%; margin-left: 98px; }
+  .admin-topic-row .admin-topic-actions a { margin-left: 0; }
 }
 .review-shell { max-width: 850px; padding-top: 54px; }
 .review-shell > .page-title { margin: 0 0 30px; }

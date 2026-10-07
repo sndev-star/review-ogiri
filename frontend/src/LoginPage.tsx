@@ -15,7 +15,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
   const location = useLocation()
   const requested = (location.state as { returnTo?: unknown } | null)?.returnTo
   // 戻り先は投稿・編集画面のパスに限定し、外部URLを受け入れない。
-  const returnTo = typeof requested === 'string' && /^(?:\/topics\/[1-9]\d*\/reviews\/new|\/reviews\/[1-9]\d*\/edit)$/.test(requested) ? requested : '/topics'
+  const returnTo = typeof requested === 'string' && /^(?:\/topics\/[1-9]\d*\/reviews\/new|\/reviews\/[1-9]\d*\/edit|\/admin\/topics(?:\/new|\/[1-9]\d*\/edit)?)$/.test(requested) ? requested : '/topics'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)

@@ -1,6 +1,19 @@
 import { getCsrfToken } from './authApi'
 
-export type TopicFields = 'Name' | 'Image' | 'Tags'
+export type TopicFields = 'Name' | 'Image' | 'Tags' | 'ExpectedVersion'
+export type EditableTopic = { id: number; name: string; imageUrl: string; tags: string[]; version: string }
+
+/** 管理者の編集フォーム用に現在の内容と上書き防止用の版を取得する。 */
+export async function getEditableTopic(id: string, signal: AbortSignal): Promise<EditableTopic | null> {
+  const response = await fetch(`/api/admin/topics/${id}`, { credentials: 'same-origin', signal })
+  if (response.status === 404) return null
+  if (!response.ok) throw new TopicCreateError(response.status, {})
+  return response.json() as Promise<EditableTopic>
+}
+
+export async function updateTopic(topic: EditableTopic, name: string, image: File | null, tags: string[]): Promise<void> {
+  await saveTopic(name, image, tags, topic)
+}
 
 export class TopicCreateError extends Error {
   status: number
@@ -15,25 +28,31 @@ export class TopicCreateError extends Error {
 
 /** 管理者のCookieと偽装送信対策トークンを付けて画像付きのお題を登録する。 */
 export async function createTopic(name: string, image: File, tags: string[]): Promise<number> {
+  const response = await saveTopic(name, image, tags)
+  const result = (await response.json()) as { id: number }
+  return result.id
+}
+
+async function saveTopic(name: string, image: File | null, tags: string[], topic?: EditableTopic): Promise<Response> {
   const token = await getCsrfToken()
   const form = new FormData()
   form.append('Name', name)
-  form.append('Image', image)
+  if (image) form.append('Image', image)
+  if (topic) form.append('ExpectedVersion', topic.version)
   tags.forEach(tag => form.append('Tags', tag))
 
-  const response = await fetch('/api/admin/topics', {
-    method: 'POST', credentials: 'same-origin',
+  const response = await fetch(topic ? `/api/admin/topics/${topic.id}` : '/api/admin/topics', {
+    method: topic ? 'PUT' : 'POST', credentials: 'same-origin',
     headers: { 'X-CSRF-TOKEN': token }, body: form,
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { errors?: Record<string, string[]> } | null
     const fieldErrors: Partial<Record<TopicFields, string>> = {}
-    for (const field of ['Name', 'Image', 'Tags'] as const) {
+    for (const field of ['Name', 'Image', 'Tags', 'ExpectedVersion'] as const) {
       const entry = Object.entries(problem?.errors ?? {}).find(([key]) => key.toLowerCase() === field.toLowerCase())
       if (entry?.[1]?.[0]) fieldErrors[field] = entry[1][0]
     }
     throw new TopicCreateError(response.status, fieldErrors)
   }
-  const result = (await response.json()) as { id: number }
-  return result.id
+  return response
 }

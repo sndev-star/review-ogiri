@@ -10,4 +10,6 @@ public sealed class CreateTopicRequest
     public IFormFile? Image { get; set; }
 
     public List<string> Tags { get; set; } = [];
+
+    public string? ExpectedVersion { get; set; }
 }

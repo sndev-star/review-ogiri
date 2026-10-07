@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -127,6 +128,188 @@ public class AdminTopicCreationTests
         }
     }
 
+    [Fact(DisplayName = "お題編集は画像を保持しタグを変更、並行編集を拒否しIDと登録日を維持する")]
+    public async Task EditTopic_PreservesIdentityAndImage_RejectsConcurrentEdits()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin", tags: [prefix + "旧"]);
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            var before = await db.Topics.AsNoTracking().SingleAsync(value => value.Id == id);
+            db.Users.Add(new ApplicationUser { Id = prefix, UserName = prefix, DisplayName = "編集テスト投稿者" });
+            var review = new Review { TopicId = id, AuthorId = prefix, Rating = 4, Title = "既存レビュー", Body = "本文を保持する" };
+            db.Reviews.Add(review);
+            await db.SaveChangesAsync();
+            using var updated = await PostAsync(client, prefix + "新", "Admin", tags: [prefix + "新タグ"],
+                includeImage: false, id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
+            var after = await db.Topics.AsNoTracking().Include(value => value.TopicTags).ThenInclude(link => link.Tag)
+                .SingleAsync(value => value.Id == id);
+            Assert.Equal(before.CreatedAt, after.CreatedAt);
+            Assert.Equal(before.ImageBlobName, after.ImageBlobName);
+            Assert.Equal(prefix + "新", after.Name);
+            Assert.Equal([prefix + "新タグ"], after.TopicTags.Select(link => link.Tag.Name));
+            Assert.Equal(1, images.UploadCount);
+            Assert.Empty(images.Deleted);
+            var storedReview = await db.Reviews.AsNoTracking().SingleAsync(value => value.Id == review.Id);
+            Assert.Equal(id, storedReview.TopicId);
+            Assert.Equal(review.Body, storedReview.Body);
+            Assert.Equal(review.CreatedAt, storedReview.CreatedAt);
+
+            var current = await ReadEditAsync(client, id);
+            var responses = await Task.WhenAll(
+                PostAsync(client, prefix + "A", "Admin", includeImage: false, id: id, version: current.Version),
+                PostAsync(client, prefix + "B", "Admin", includeImage: false, id: id, version: current.Version));
+            try
+            {
+                Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+                Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+            }
+            finally { foreach (var response in responses) response.Dispose(); }
+            using var stale = await PostAsync(client, prefix, "Admin", id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            Assert.Equal(1, images.UploadCount);
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
+    [Fact(DisplayName = "お題編集は画像を差し替え公開表示を更新し旧画像を後片付けする")]
+    public async Task EditTopic_ReplacesImageAndUpdatesPublicDetail()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin", tags: [prefix]);
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var updated = await PostAsync(client, prefix + "変更", "Admin", id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
+            Assert.Equal(2, images.UploadCount);
+            Assert.Single(images.Deleted);
+            var detail = await client.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{id}");
+            Assert.Equal(prefix + "変更", detail!.Name);
+            Assert.Empty(detail.Tags);
+            Assert.NotEqual(initial.Version, (await ReadEditAsync(client, id)).Version);
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
+    [Fact(DisplayName = "お題編集は権限CSRF入力重複と削除済みを検証し失敗時に内容を保持する")]
+    public async Task EditTopic_RejectsInvalidRequestsWithoutChanges()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0, otherId = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin");
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            using var other = await PostAsync(client, prefix + "別", "Admin");
+            otherId = (await other.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var anonymous = await PostAsync(client, prefix, null, id: id, version: initial.Version);
+            using var member = await PostAsync(client, prefix, "Member", id: id, version: initial.Version);
+            using var csrf = await PostAsync(client, prefix, "Admin", includeCsrf: false, id: id, version: initial.Version);
+            using var invalid = await PostAsync(client, " ", "Admin", id: id, version: initial.Version);
+            using var badImage = await PostAsync(client, prefix, "Admin", imageBytes: [1], id: id, version: initial.Version);
+            using var duplicate = await PostAsync(client, prefix + "別", "Admin", id: id, version: initial.Version);
+            using var missing = await PostAsync(client, prefix, "Admin", id: int.MaxValue, version: initial.Version);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, member.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, csrf.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, badImage.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            using var getAnonymous = await client.GetAsync($"{Endpoint}/{id}");
+            Assert.Equal(HttpStatusCode.Unauthorized, getAnonymous.StatusCode);
+            Assert.Equal(initial.Version, (await ReadEditAsync(client, id)).Version);
+            Assert.Equal(2, images.UploadCount);
+            Assert.Empty(images.Deleted);
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            await db.Topics.Where(value => value.Id == id).ExecuteUpdateAsync(set => set.SetProperty(value => value.DeletedAt, DateTimeOffset.UtcNow));
+            using var deleted = await PostAsync(client, prefix, "Admin", id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.NotFound, deleted.StatusCode);
+            using var get = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}/{id}");
+            get.Headers.Add("X-Test-Role", "Admin");
+            using var getDeleted = await client.SendAsync(get);
+            Assert.Equal(HttpStatusCode.NotFound, getDeleted.StatusCode);
+        }
+        finally
+        {
+            await CleanupEditAsync(app, id, prefix);
+            await CleanupEditAsync(app, otherId, prefix);
+        }
+    }
+
+    [Fact(DisplayName = "画像差し替えのDB保存失敗時は新画像だけを片付け現在の画像と内容を保持する")]
+    public async Task EditTopic_DatabaseFailureKeepsOldImage()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin");
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            var originalBlob = (await db.Topics.AsNoTracking().SingleAsync(value => value.Id == id)).ImageBlobName;
+            // 事前検証の後に別のお題が同名で登録される状況を再現し、DBの一意制約を通す。
+            images.AfterUpload = async () =>
+            {
+                using var insertScope = app.Services.CreateScope();
+                var insertDb = insertScope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+                insertDb.Topics.Add(new Topic { Name = prefix + "競合", ImageBlobName = "test-race.png" });
+                await insertDb.SaveChangesAsync();
+            };
+            using var updated = await PostAsync(client, prefix + "競合", "Admin", id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.Conflict, updated.StatusCode);
+            Assert.Single(images.Deleted);
+            Assert.DoesNotContain(originalBlob, images.Deleted);
+            Assert.Equal(initial.Version, (await ReadEditAsync(client, id)).Version);
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
+    private static async Task<TopicEditResponse> ReadEditAsync(HttpClient client, int id)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}/{id}");
+        request.Headers.Add("X-Test-Role", "Admin");
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TopicEditResponse>())!;
+    }
+
+    private static async Task CleanupEditAsync(WebApplicationFactory<Program> app, int id, string prefix)
+    {
+        // CreateAppでテスト専用DBを確認済み。作ったお題と固有名のタグだけを片付ける。
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        await db.Reviews.IgnoreQueryFilters().Where(value => value.AuthorId == prefix).ExecuteDeleteAsync();
+        await db.Topics.IgnoreQueryFilters().Where(value => value.Id == id || value.Name.StartsWith(prefix)).ExecuteDeleteAsync();
+        await db.Tags.Where(value => value.Name.StartsWith(prefix)).ExecuteDeleteAsync();
+        await db.Users.Where(value => value.Id == prefix).ExecuteDeleteAsync();
+    }
+
     private static WebApplicationFactory<Program> CreateApp(FakeTopicImageStore images) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -165,10 +348,11 @@ public class AdminTopicCreationTests
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string name, string? role,
         string[]? tags = null, bool includeImage = true, byte[]? imageBytes = null,
-        string fileName = "image.png", bool includeCsrf = true)
+        string fileName = "image.png", bool includeCsrf = true, int? id = null, string? version = null)
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(name), "Name");
+        if (version is not null) form.Add(new StringContent(version), "ExpectedVersion");
         foreach (var tag in tags ?? [])
             form.Add(new StringContent(tag), "Tags");
         if (includeImage)
@@ -178,7 +362,8 @@ public class AdminTopicCreationTests
             form.Add(image, "Image", fileName);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = form };
+        using var request = new HttpRequestMessage(id is null ? HttpMethod.Post : HttpMethod.Put,
+            id is null ? Endpoint : $"{Endpoint}/{id}") { Content = form };
         if (role is not null)
             request.Headers.Add("X-Test-Role", role);
         if (includeCsrf)
@@ -197,15 +382,22 @@ public class AdminTopicCreationTests
     private sealed class FakeTopicImageStore : ITopicImageStore
     {
         public int UploadCount { get; private set; }
+        public List<string> Deleted { get; } = [];
+        public Func<Task>? AfterUpload { get; set; }
 
-        public Task<string> UploadAsync(Stream image, string contentType, string extension,
+        public async Task<string> UploadAsync(Stream image, string contentType, string extension,
             CancellationToken cancellationToken)
         {
             UploadCount++;
-            return Task.FromResult($"test-{Guid.NewGuid():N}{extension}");
+            if (AfterUpload is not null) await AfterUpload();
+            return $"test-{Guid.NewGuid():N}{extension}";
         }
 
-        public Task DeleteAsync(string blobName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DeleteAsync(string blobName, CancellationToken cancellationToken)
+        {
+            Deleted.Add(blobName);
+            return Task.CompletedTask;
+        }
 
         public Task<Stream?> OpenReadAsync(string blobName, CancellationToken cancellationToken) =>
             Task.FromResult<Stream?>(null);

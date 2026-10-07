@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { createTopic, TopicCreateError, type TopicFields } from './adminTopicsApi'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Link, useBlocker, useNavigate } from 'react-router-dom'
+import { createTopic, updateTopic, TopicCreateError, type TopicFields, type EditableTopic } from './adminTopicsApi'
 
 const maxImageBytes = 5_000_000
 const allowedImages: Record<string, string[]> = {
@@ -19,15 +19,45 @@ function imageError(file: File | null): string | undefined {
 
 /** APIと同じ入力制限を先に確認し、登録後は管理一覧へ戻る。 */
 export function AdminTopicCreatePage() {
+  return <AdminTopicForm />
+}
+
+/** 登録・編集で入力欄を共用し、編集時は画像の維持と入力中の離脱確認に対応する。 */
+export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: EditableTopic; onLeaveGuardChange?: (guard: (() => boolean) | null) => void }) {
   const navigate = useNavigate()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(topic?.name ?? '')
   const [image, setImage] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
-  const [tags, setTags] = useState<string[]>([])
+  const [tags, setTags] = useState<string[]>(topic?.tags ?? [])
   const [tagInput, setTagInput] = useState('')
   const [errors, setErrors] = useState<Partial<Record<TopicFields, string>>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const sending = useRef(false)
+  const saved = useRef(false)
+  const imageInput = useRef<HTMLInputElement>(null)
+  const dirty = Boolean(topic && (name !== topic.name || image || tagInput.trim() ||
+    JSON.stringify([...tags].sort()) !== JSON.stringify([...topic.tags].sort())))
+  const blocker = useBlocker(() => Boolean(topic) && !saved.current && (dirty || sending.current))
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (sending.current) blocker.reset()
+    else if (window.confirm('入力内容が失われます。この画面を離れますか？')) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  useEffect(() => {
+    if (!topic || !onLeaveGuardChange) return
+    onLeaveGuardChange(() => !sending.current && (!dirty || window.confirm('入力内容が失われます。ログアウトしますか？')))
+    return () => onLeaveGuardChange(null)
+  }, [topic, dirty, submitting, onLeaveGuardChange])
+  useEffect(() => {
+    if (!dirty && !submitting) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, submitting])
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
@@ -43,12 +73,12 @@ export function AdminTopicCreatePage() {
   }
 
   function handleTagKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Enter') { event.preventDefault(); addTag() }
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addTag() }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting) return
+    if (sending.current || unavailable || (topic && !dirty)) return
     setSubmitError('')
     const trimmedName = name.trim()
     const pendingTag = tagInput.trim()
@@ -56,34 +86,42 @@ export function AdminTopicCreatePage() {
     const nextErrors: Partial<Record<TopicFields, string>> = {}
     if (!trimmedName) nextErrors.Name = 'お題名を入力してください。'
     else if (trimmedName.length > 50) nextErrors.Name = 'お題名は50文字以内で入力してください。'
-    nextErrors.Image = imageError(image)
+    nextErrors.Image = topic && !image ? undefined : imageError(image)
     if (allTags.length > 5) nextErrors.Tags = 'タグは5個以内で設定してください。'
     else if (allTags.some(tag => tag.length > 50)) nextErrors.Tags = 'タグ名は50文字以内で入力してください。'
     else if (new Set(allTags).size !== allTags.length) nextErrors.Tags = '同じタグを重複して設定できません。'
     setErrors(nextErrors)
-    if (Object.values(nextErrors).some(Boolean) || !image) return
+    if (Object.values(nextErrors).some(Boolean) || (!topic && !image)) return
 
+    sending.current = true
     setSubmitting(true)
     try {
-      await createTopic(trimmedName, image, allTags)
-      navigate('/admin/topics?created=1', { replace: true })
+      if (topic) await updateTopic(topic, trimmedName, image, allTags)
+      else await createTopic(trimmedName, image!, allTags)
+      saved.current = true
+      navigate(topic ? '/admin/topics?updated=1' : '/admin/topics?created=1', { replace: true })
     } catch (cause) {
       if (cause instanceof TopicCreateError) {
         setErrors(cause.fieldErrors)
+        if ([401, 403, 404].includes(cause.status) || cause.fieldErrors.ExpectedVersion) setUnavailable(true)
+        if (cause.status === 401) setExpired(true)
         setSubmitError(cause.status === 401 ? 'ログインが切れました。再度ログインしてください。'
-          : cause.status === 403 ? 'お題を登録する権限がありません。'
-            : Object.keys(cause.fieldErrors).length ? '' : 'お題を登録できませんでした。時間をおいて再度お試しください。')
+          : cause.status === 403 ? 'お題を管理する権限がありません。'
+          : cause.status === 404 ? 'お題が見つかりません。削除された可能性があります。'
+          : cause.fieldErrors.ExpectedVersion ? cause.fieldErrors.ExpectedVersion
+            : Object.keys(cause.fieldErrors).length ? '' : `お題を${topic ? '保存' : '登録'}できませんでした。時間をおいて再度お試しください。`)
       } else {
-        setSubmitError('お題を登録できませんでした。通信状態を確認して再度お試しください。')
+        setSubmitError(`お題を${topic ? '保存' : '登録'}できませんでした。通信状態を確認して再度お試しください。`)
       }
     } finally {
+      sending.current = false
       setSubmitting(false)
     }
   }
 
   return (
     <main className="page-shell admin-shell">
-      <div className="admin-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> ADMIN</p><h1 className="page-title">お題登録</h1></div></div>
+      <div className="admin-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> ADMIN</p><h1 className="page-title">{topic ? 'お題編集' : 'お題登録'}</h1></div></div>
       <form className="topic-form" onSubmit={handleSubmit} noValidate>
         <div className="topic-field">
           <label htmlFor="topic-name">お題名 <span className="required-label">必須</span></label>
@@ -99,8 +137,8 @@ export function AdminTopicCreatePage() {
         </div>
 
         <div className="topic-field">
-          <label htmlFor="topic-image">お題画像 <span className="required-label">必須</span></label>
-          <input id="topic-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required
+          <label htmlFor="topic-image">お題画像 <span className="required-label">{topic ? '変更する場合のみ選択' : '必須'}</span></label>
+          <input ref={imageInput} id="topic-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required={!topic}
             disabled={submitting} aria-invalid={Boolean(errors.Image)} aria-describedby={errors.Image ? 'topic-image-error' : 'topic-image-help'}
             onChange={event => {
               const selected = event.target.files?.[0] ?? null
@@ -109,8 +147,12 @@ export function AdminTopicCreatePage() {
               setErrors(current => ({ ...current, Image: undefined }))
             }} />
           {errors.Image ? <p className="field-error" id="topic-image-error" role="alert">{errors.Image}</p>
-            : <p className="field-help" id="topic-image-help">JPG・PNG・WebP、5MB以下。4:3の画像を推奨します。</p>}
-          {previewUrl && <div className="topic-image-preview"><img src={previewUrl} alt="選択したお題画像のプレビュー" /></div>}
+            : <p className="field-help" id="topic-image-help">JPG・PNG・WebP、5MB以下。4:3の画像を推奨します。{topic && '選択しなければ現在の画像を保持します。'}</p>}
+          {(previewUrl || topic?.imageUrl) && <div className="topic-image-preview"><img src={previewUrl || topic?.imageUrl} alt={previewUrl ? '選択したお題画像のプレビュー' : '現在のお題画像'} /></div>}
+          {topic && image && <button type="button" disabled={submitting} onClick={() => {
+            setImage(null); setPreviewUrl(''); setErrors(current => ({ ...current, Image: undefined }))
+            if (imageInput.current) imageInput.current.value = ''
+          }}>画像の変更を取り消す</button>}
         </div>
 
         <div className="topic-field">
@@ -131,9 +173,11 @@ export function AdminTopicCreatePage() {
 
         <p className="topic-form-note">平均評価・レビュー数は登録後にレビューから自動計算されます。</p>
         {submitError && <p className="form-error" role="alert">{submitError}</p>}
+        {topic && expired && <Link to="/login" state={{ returnTo: `/admin/topics/${topic.id}/edit`, reauthenticate: true }}>再ログインする</Link>}
+        {unavailable && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。再読み込みしますか？')) window.location.reload() }}>再読み込み</button>}
         <div className="topic-form-actions">
           <Link className="admin-cancel-link" to="/admin/topics" aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
-          <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? '登録中…' : '登録する'}</button>
+          <button className="auth-submit" type="submit" disabled={submitting || unavailable || Boolean(topic && !dirty)}>{topic ? (submitting ? '保存中…' : '変更を保存する') : (submitting ? '登録中…' : '登録する')}</button>
         </div>
       </form>
     </main>

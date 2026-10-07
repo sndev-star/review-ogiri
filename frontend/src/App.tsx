@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { getCurrentUser, logout, type CurrentUser } from './authApi'
 import { ReviewPostPage } from './ReviewPostPage'
 import { ReviewDetailPage } from './ReviewDetailPage'
@@ -13,6 +13,7 @@ import { AdminTopicCreatePage } from './AdminTopicCreatePage'
 import { RegisterPage } from './RegisterPage'
 import { ConfirmEmailPage, VerifyEmailPage } from './EmailConfirmationPages'
 import { PageScroll } from './PageScroll'
+import { AdminTopicEditPage } from './AdminTopicEditPage'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -21,9 +22,10 @@ function AdminOnly({ currentUser, authLoading, authError, children }: {
   authError: boolean
   children: React.ReactNode
 }) {
+  const location = useLocation()
   if (authLoading) return <main className="page-shell"><p className="status-message" role="status">ログイン状態を確認しています…</p></main>
   if (authError) return <main className="page-shell"><p className="status-message" role="alert">ログイン状態を確認できませんでした。再読み込みしてお試しください。</p></main>
-  if (!currentUser) return <Navigate to="/login" replace />
+  if (!currentUser) return <Navigate to="/login" replace state={{ returnTo: location.pathname }} />
   if (!currentUser.isAdmin) return <main className="page-shell not-found"><h1>管理者専用の画面です</h1><Link to="/topics">お題一覧へ戻る →</Link></main>
   return children
 }
@@ -72,6 +74,7 @@ function AppContent() {
         <Route path="/privacy" element={<main className="page-shell" aria-label="プライバシーポリシー" />} />
         <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage /></AdminOnly>} />
         <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage /></AdminOnly>} />
+        <Route path="/admin/topics/:id/edit" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicEditPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="*" element={<Navigate to="/topics" replace />} />
       </Routes>
       <footer className="site-footer">

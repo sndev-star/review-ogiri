@@ -28,6 +28,7 @@ export function AdminTopicListPage() {
         <Link className="admin-primary-link" to="/admin/topics/new">お題を新規登録</Link>
       </div>
       {searchParams.get('created') === '1' && <p className="form-success" role="status">お題を登録しました。公開中のお題一覧にも反映されています。</p>}
+      {searchParams.get('updated') === '1' && <p className="form-success" role="status">お題を更新しました。公開ページにも反映されています。</p>}
       {loading && <p className="status-message" role="status">お題を読み込んでいます…</p>}
       {error && <p className="status-message" role="alert">お題を読み込めませんでした。再読み込みしてお試しください。</p>}
       {!loading && !error && data && (data.items.length === 0
@@ -38,7 +39,7 @@ export function AdminTopicListPage() {
             <article className="admin-topic-row" key={topic.id}>
               <img src={topic.imageUrl} alt="" loading="lazy" />
               <div><h2>{topic.name}</h2><p>登録日 {new Date(topic.createdAt).toLocaleDateString('ja-JP')} · {topic.reviewCount}件のレビュー</p></div>
-              <Link to={`/topics/${topic.id}`}>公開ページを見る</Link>
+              <div className="admin-topic-actions"><Link to={`/admin/topics/${topic.id}/edit`} aria-label={`${topic.name}を編集`}>編集</Link><Link to={`/topics/${topic.id}`}>公開ページを見る</Link></div>
             </article>
           ))}</div>
           <Pagination current={data.page} total={Math.ceil(data.totalCount / data.pageSize)} basePath="/admin/topics" />

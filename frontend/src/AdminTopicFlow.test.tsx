@@ -109,3 +109,139 @@ it('入力不足は送信前に表示する', async () => {
   expect(screen.getByText('お題画像を選択してください。')).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
+
+const editable = { id: 1, name: '重力', imageUrl: '/api/topics/1/image', tags: ['自然'], version: 'version-1' }
+
+function mockEdit(status = 204, errors: Record<string, readonly string[]> = {}) {
+  const mock = vi.fn((url: string, options?: RequestInit) => {
+    if (url === '/api/auth/me') return Promise.resolve(response(admin))
+    if (url === '/api/auth/csrf') return Promise.resolve(response({ token: 'token' }))
+    if (url === '/api/admin/topics/1' && options?.method === 'PUT') return Promise.resolve(response({ errors }, status))
+    if (url === '/api/admin/topics/1') return Promise.resolve(response(editable))
+    if (url === '/api/topics?page=1') return Promise.resolve(response({ items: [{ ...editable, createdAt: '2026-10-01', reviewCount: 0 }], page: 1, pageSize: 24, totalCount: 1 }))
+    throw new Error('Unexpected request ' + url)
+  })
+  vi.stubGlobal('fetch', mock)
+  return mock
+}
+
+it('管理一覧から編集し、画像を選ばずお題名とタグを保存できる', async () => {
+  window.history.replaceState({}, '', '/admin/topics')
+  const mock = mockEdit()
+  render(<App />)
+  await userEvent.click(await screen.findByRole('link', { name: '重力を編集' }))
+  const name = await screen.findByLabelText(/お題名/)
+  expect(name).toHaveValue('重力')
+  expect(screen.getByAltText('現在のお題画像')).toHaveAttribute('src', editable.imageUrl)
+  expect(screen.getByRole('button', { name: '変更を保存する' })).toBeDisabled()
+  await userEvent.clear(name)
+  await userEvent.type(name, '無重力')
+  await userEvent.click(screen.getByRole('button', { name: '自然を削除' }))
+  await userEvent.type(screen.getByLabelText(/タグ/), '宇宙')
+  await userEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('お題を更新しました')
+  const options = mock.mock.calls.find(([, options]) => options?.method === 'PUT')?.[1]
+  const form = options?.body as FormData
+  expect(form.get('Name')).toBe('無重力')
+  expect(form.get('Image')).toBeNull()
+  expect(form.getAll('Tags')).toEqual(['宇宙'])
+  expect(form.get('ExpectedVersion')).toBe(editable.version)
+  expect(options?.headers).toMatchObject({ 'X-CSRF-TOKEN': 'token' })
+})
+
+it('編集で画像を選び直すとプレビューして差し替え画像を送信する', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  const mock = mockEdit()
+  render(<App />)
+  await userEvent.upload(await screen.findByLabelText(/お題画像/), image)
+  expect(screen.getByAltText('選択したお題画像のプレビュー')).toHaveAttribute('src', 'blob:preview')
+  await userEvent.click(screen.getByRole('button', { name: '画像の変更を取り消す' }))
+  expect(screen.getByAltText('現在のお題画像')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '変更を保存する' })).toBeDisabled()
+  await userEvent.upload(screen.getByLabelText(/お題画像/), image)
+  await userEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+  await screen.findByRole('status')
+  const form = mock.mock.calls.find(([, options]) => options?.method === 'PUT')?.[1]?.body as FormData
+  expect(form.get('Image')).toBeInstanceOf(File)
+})
+
+it.each([
+  [409, { Name: ['同じ名前のお題が既にあります。'] }, '同じ名前のお題が既にあります。', false],
+  [409, { ExpectedVersion: ['別の画面で更新されています。'] }, '別の画面で更新されています。', true],
+  [401, {}, 'ログインが切れました。', true],
+  [404, {}, 'お題が見つかりません。', true],
+] as const)('編集保存のエラー%sでも入力を保持する（%s）', async (status, errors, message, disabled) => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  mockEdit(status, errors)
+  render(<App />)
+  await userEvent.type(await screen.findByLabelText(/お題名/), '変更')
+  await userEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  expect(screen.getByLabelText(/お題名/)).toHaveValue('重力変更')
+  expect(screen.getByRole('button', { name: '変更を保存する' })).toHaveProperty('disabled', disabled)
+})
+
+it('編集内容がある場合、キャンセルとログアウトを拒否すれば入力を保持する', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  const mock = mockEdit()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    render(<App />)
+    await userEvent.type(await screen.findByLabelText(/お題名/), '変更')
+    await userEvent.click(screen.getByRole('link', { name: 'キャンセル' }))
+    expect(window.location.pathname).toBe('/admin/topics/1/edit')
+    await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+    expect(mock.mock.calls.some(([url]) => url === '/api/auth/logout')).toBe(false)
+    expect(screen.getByLabelText(/お題名/)).toHaveValue('重力変更')
+    expect(confirm).toHaveBeenCalledTimes(2)
+  } finally { confirm.mockRestore() }
+})
+
+it('一般ユーザーは編集URLでも編集用APIを呼ばない', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  const mock = vi.fn(() => Promise.resolve(response({ ...admin, isAdmin: false })))
+  vi.stubGlobal('fetch', mock)
+  render(<App />)
+  await screen.findByRole('heading', { name: '管理者専用の画面です' })
+  expect(mock).toHaveBeenCalledTimes(1)
+  expect(screen.queryByLabelText(/お題名/)).not.toBeInTheDocument()
+})
+
+it('編集対象が削除済みならフォームを表示しない', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === '/api/auth/me' ? response(admin) : response({}, 404))))
+  render(<App />)
+  await screen.findByText('お題が見つかりません。')
+  expect(screen.queryByRole('button', { name: '変更を保存する' })).not.toBeInTheDocument()
+})
+
+it('編集用データの取得に失敗したらフォームを表示せず再読み込みを案内する', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  vi.stubGlobal('fetch', vi.fn((url: string) => url === '/api/auth/me'
+    ? Promise.resolve(response(admin)) : Promise.reject(new Error('offline'))))
+  render(<App />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('お題を読み込めませんでした。')
+  expect(screen.getByRole('button', { name: '再読み込み' })).toBeInTheDocument()
+  expect(screen.queryByLabelText(/お題名/)).not.toBeInTheDocument()
+})
+
+it('編集保存中は二重送信と離脱を止める', async () => {
+  window.history.replaceState({}, '', '/admin/topics/1/edit')
+  let complete!: (value: Response) => void
+  const put = new Promise<Response>(resolve => { complete = resolve })
+  const mock = vi.fn((url: string, options?: RequestInit) => url === '/api/auth/me'
+    ? Promise.resolve(response(admin)) : url === '/api/auth/csrf'
+      ? Promise.resolve(response({ token: 'token' })) : options?.method === 'PUT'
+        ? put : url === '/api/admin/topics/1' ? Promise.resolve(response(editable))
+          : Promise.resolve(response({ items: [], totalCount: 0, page: 1, pageSize: 24 })))
+  vi.stubGlobal('fetch', mock)
+  render(<App />)
+  await userEvent.type(await screen.findByLabelText(/お題名/), '変更')
+  await userEvent.dblClick(screen.getByRole('button', { name: '変更を保存する' }))
+  expect(screen.getByRole('button', { name: '保存中…' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('link', { name: 'お題一覧' }))
+  expect(window.location.pathname).toBe('/admin/topics/1/edit')
+  expect(mock.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1)
+  complete(response(null, 204))
+  await screen.findByRole('status')
+})
