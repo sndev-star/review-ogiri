@@ -85,6 +85,7 @@ builder.Services.AddSingleton(_ => new BlobServiceClient(
 builder.Services.AddScoped<ITopicImageStore>(provider =>
     new BlobTopicImageStore(provider.GetRequiredService<BlobServiceClient>(), "topic-images"));
 builder.Services.AddScoped<TopicCreationService>();
+builder.Services.AddScoped<TopicDeletionService>();
 builder.Services.AddScoped<ReviewCreationService>();
 builder.Services.AddScoped<ReviewUpdateService>();
 builder.Services.AddScoped<InitialAdminCreator>();

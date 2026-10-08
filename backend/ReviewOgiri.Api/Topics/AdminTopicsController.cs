@@ -6,12 +6,12 @@ using ReviewOgiri.Api.Data;
 
 namespace ReviewOgiri.Api.Topics;
 
-/// <summary>管理者によるお題登録・編集のHTTP応答を組み立てる。</summary>
+/// <summary>管理者によるお題登録・編集・論理削除のHTTP応答を組み立てる。</summary>
 [ApiController]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/admin/topics")]
 [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-public sealed class AdminTopicsController(TopicCreationService creation, ReviewOgiriDbContext db, ITopicImageStore images) : ControllerBase
+public sealed class AdminTopicsController(TopicCreationService creation, ReviewOgiriDbContext db, ITopicImageStore images, TopicDeletionService deletion) : ControllerBase
 {
     /// <summary>管理者へ公開・非公開のお題を24件ずつ返す。削除済みは除外し、不正なページは400。</summary>
     /// <param name="page">1から始まるページ番号。</param>
@@ -34,7 +34,7 @@ public sealed class AdminTopicsController(TopicCreationService creation, ReviewO
             .ToDictionaryAsync(value => value.Id, value => value.Count, cancellationToken);
         return Ok(new AdminTopicPageResponse(topics.Select(value => new AdminTopicSummaryResponse(value.Id, value.Name,
             $"/api/admin/topics/{value.Id}/image", value.TopicTags.Select(link => link.Tag.Name).Order().ToArray(),
-            value.CreatedAt, counts.GetValueOrDefault(value.Id), value.IsPublished)).ToArray(), page, pageSize, count));
+            value.CreatedAt, counts.GetValueOrDefault(value.Id), value.IsPublished, TopicEditResponse.VersionOf(value))).ToArray(), page, pageSize, count));
     }
 
     /// <summary>管理者専用に非公開を含むお題画像を返す。お題または画像なしは404。</summary>
@@ -82,6 +82,24 @@ public sealed class AdminTopicsController(TopicCreationService creation, ReviewO
         if (result.IsConflict) return Conflict(new ValidationProblemDetails(result.Errors) { Status = 409 });
         if (result.TopicId is null) return BadRequest(new ValidationProblemDetails(result.Errors) { Status = 400 });
         return NoContent();
+    }
+
+    /// <summary>管理者のお題を論理削除する。成功204、入力・CSRF不備400、未認証401、権限不足403、未存在404、競合409。</summary>
+    /// <param name="id">削除するお題ID。</param>
+    /// <param name="request">確認時のお題内容の版。</param>
+    /// <param name="cancellationToken">処理中断のトークン。</param>
+    /// <returns>削除結果に応じたHTTP応答。</returns>
+    [HttpDelete("{id:int:min(1)}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteAsync(int id, [FromBody] DeleteTopicRequest request, CancellationToken cancellationToken)
+    {
+        var result = await deletion.DeleteAsync(id, request.ExpectedVersion, cancellationToken);
+        return result switch
+        {
+            TopicDeletionResult.NotFound => NotFound(),
+            TopicDeletionResult.Conflict => Conflict(new ProblemDetails { Status = 409, Detail = "別の画面で更新されています。最新のお題を確認してから削除してください。" }),
+            _ => NoContent()
+        };
     }
 
     /// <summary>管理者のお題登録を受け付ける。</summary>

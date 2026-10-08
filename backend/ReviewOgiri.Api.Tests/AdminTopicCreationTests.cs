@@ -345,6 +345,124 @@ public class AdminTopicCreationTests
         finally { await CleanupEditAsync(app, id, prefix); }
     }
 
+    [Theory(DisplayName = "公開・非公開のお題を論理削除し関連データを保持、管理公開APIから除外する")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeleteTopic_PreservesDataAndHidesTopic(bool published)
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin", tags: [prefix], isPublished: published);
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            var before = await db.Topics.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == id);
+            db.Users.Add(new ApplicationUser { Id = prefix, UserName = prefix, DisplayName = "削除テスト投稿者" });
+            var review = new Review { TopicId = id, AuthorId = prefix, Rating = 4, Title = "既存レビュー", Body = "本文を保持する" };
+            db.Reviews.Add(review);
+            await db.SaveChangesAsync();
+            using var deleted = await DeleteAsync(client, id, initial.Version);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            var after = await db.Topics.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == id);
+            Assert.NotNull(after.DeletedAt);
+            Assert.Equal(before.Name, after.Name);
+            Assert.Equal(before.CreatedAt, after.CreatedAt);
+            Assert.Equal(before.ImageBlobName, after.ImageBlobName);
+            Assert.Equal(before.IsPublished, after.IsPublished);
+            Assert.Equal(1, await db.TopicTags.IgnoreQueryFilters().CountAsync(value => value.TopicId == id));
+            var stored = await db.Reviews.IgnoreQueryFilters().AsNoTracking().SingleAsync(value => value.Id == review.Id);
+            Assert.Equal(review.Body, stored.Body);
+            Assert.Equal(review.CreatedAt, stored.CreatedAt);
+            Assert.Null(stored.UpdatedAt);
+            Assert.Empty(images.Deleted);
+            foreach (var path in new[] { $"{Endpoint}/{id}", $"{Endpoint}/{id}/image", $"/api/topics/{id}", $"/api/topics/{id}/image", $"/api/topics/{id}/reviews", $"/api/reviews/{review.Id}" })
+            {
+                using var get = new HttpRequestMessage(HttpMethod.Get, path);
+                get.Headers.Add("X-Test-Role", "Admin");
+                using var hidden = await client.SendAsync(get);
+                Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            }
+            using var list = new HttpRequestMessage(HttpMethod.Get, Endpoint);
+            list.Headers.Add("X-Test-Role", "Admin");
+            using var listResponse = await client.SendAsync(list);
+            var page = (await listResponse.Content.ReadFromJsonAsync<AdminTopicPageResponse>())!;
+            Assert.DoesNotContain(page.Items, value => value.Id == id);
+            Assert.DoesNotContain((await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!.Items, value => value.Id == id);
+            using var repeated = await DeleteAsync(client, id, initial.Version);
+            Assert.Equal(HttpStatusCode.NotFound, repeated.StatusCode);
+            using var editDeleted = await PostAsync(client, prefix, "Admin", includeImage: false, id: id, version: initial.Version);
+            Assert.Equal(HttpStatusCode.NotFound, editDeleted.StatusCode);
+            // 論理削除済みの名前は再利用できるが、IDや関連レビューは新しいお題へ引き継がない。
+            using var reused = await PostAsync(client, prefix, "Admin");
+            Assert.Equal(HttpStatusCode.Created, reused.StatusCode);
+            Assert.NotEqual(id, (await reused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
+    [Fact(DisplayName = "お題削除は権限CSRF版の不備と編集競合を拒否し変更しない")]
+    public async Task DeleteTopic_RejectsInvalidAndStaleRequests()
+    {
+        var images = new FakeTopicImageStore();
+        await using var app = CreateApp(images);
+        using var client = app.CreateClient();
+        var prefix = Guid.NewGuid().ToString("N");
+        int id = 0;
+        try
+        {
+            using var created = await PostAsync(client, prefix, "Admin");
+            id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+            var initial = await ReadEditAsync(client, id);
+            using var anonymous = await DeleteAsync(client, id, initial.Version, role: null);
+            using var member = await DeleteAsync(client, id, initial.Version, role: "Member");
+            using var csrf = await DeleteAsync(client, id, initial.Version, includeCsrf: false);
+            using var blank = await DeleteAsync(client, id, "");
+            using var missing = await DeleteAsync(client, int.MaxValue, initial.Version);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, member.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, csrf.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            Assert.Equal(initial.Version, (await ReadEditAsync(client, id)).Version);
+            using var edit = await PostAsync(client, prefix, "Admin", includeImage: false, id: id, version: initial.Version, isPublished: false);
+            Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
+            using var stale = await DeleteAsync(client, id, initial.Version);
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            var current = await ReadEditAsync(client, id);
+            Assert.False(current.IsPublished);
+            var simultaneous = await Task.WhenAll(DeleteAsync(client, id, current.Version), DeleteAsync(client, id, current.Version));
+            try
+            {
+                Assert.Single(simultaneous, value => value.StatusCode == HttpStatusCode.NoContent);
+                Assert.Single(simultaneous, value => value.StatusCode == HttpStatusCode.NotFound);
+            }
+            finally { foreach (var item in simultaneous) item.Dispose(); }
+            Assert.Empty(images.Deleted);
+        }
+        finally { await CleanupEditAsync(app, id, prefix); }
+    }
+
+    private static async Task<HttpResponseMessage> DeleteAsync(HttpClient client, int id, string version, string? role = "Admin", bool includeCsrf = true)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Endpoint}/{id}") { Content = JsonContent.Create(new { expectedVersion = version }) };
+        if (role is not null) request.Headers.Add("X-Test-Role", role);
+        if (includeCsrf)
+        {
+            using var csrf = new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf");
+            if (role is not null) csrf.Headers.Add("X-Test-Role", role);
+            using var tokenResponse = await client.SendAsync(csrf);
+            var token = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+            request.Headers.Add("X-CSRF-TOKEN", token.GetProperty("token").GetString());
+        }
+        return await client.SendAsync(request);
+    }
+
     private static async Task<TopicEditResponse> ReadEditAsync(HttpClient client, int id)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}/{id}");

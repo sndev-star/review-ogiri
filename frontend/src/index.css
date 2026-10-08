@@ -164,7 +164,7 @@ h1, h2, h3, p { margin-top: 0; }
 .admin-topic-row h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
 .admin-topic-row p { margin: 0; color: #888a82; font-size: 12px; }
 .admin-topic-row a { color: #bf5735; font-size: 13px; font-weight: 700; }
-.admin-topic-row > .admin-topic-actions { flex: 0 0 auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.admin-topic-row > .admin-topic-actions { flex: 0 0 auto; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 .publication-status { display: inline-block; margin-bottom: 8px; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; }
 .publication-status.published { color: #365a3b; background: #e6f0e4; }
 .publication-status.private { color: #625d53; background: #e9e5de; }
@@ -269,7 +269,7 @@ h1, h2, h3, p { margin-top: 0; }
   .admin-topic-row { gap: 12px; flex-wrap: wrap; }
   .admin-topic-row img { width: 86px; }
   .admin-topic-row a { margin-left: 98px; }
-  .admin-topic-row > .admin-topic-actions { width: 100%; margin-left: 98px; }
+  .admin-topic-row > .admin-topic-actions { width: calc(100% - 98px); margin-left: 98px; }
   .admin-topic-row .admin-topic-actions a { margin-left: 0; }
 }
 .review-shell { max-width: 850px; padding-top: 54px; }
@@ -321,3 +321,10 @@ h1, h2, h3, p { margin-top: 0; }
   .review-article { padding: 24px 18px; }
   .review-article h2 { font-size: 22px; }
 }
+.topic-delete-button { color: #a33b2d; background: #fff; border: 1px solid #cdaaa4; border-radius: 6px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 700; cursor: pointer; }
+.topic-delete-button:focus-visible { outline: 3px solid #dc6842; outline-offset: 2px; }
+.topic-delete-button:disabled { opacity: .5; cursor: not-allowed; }
+.topic-delete-section { max-width: 750px; margin-top: 28px; padding: 22px; border: 1px solid #e8e3da; border-radius: 12px; }
+.topic-delete-section p { font-size: 13px; line-height: 1.8; }
+.topic-delete-control { max-width: 100%; }
+.topic-delete-control .field-error { max-width: 280px; white-space: normal; overflow-wrap: anywhere; }

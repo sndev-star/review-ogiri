@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useBlocker, useNavigate } from 'react-router-dom'
 import { createTopic, updateTopic, TopicCreateError, type TopicFields, type EditableTopic } from './adminTopicsApi'
+import { TopicDeleteButton } from './TopicDeleteButton'
 
 const maxImageBytes = 5_000_000
 const allowedImages: Record<string, string[]> = {
@@ -189,6 +190,12 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
           <button className="auth-submit" type="submit" disabled={submitting || unavailable || Boolean(topic && !dirty)}>{topic ? (submitting ? '保存中…' : '変更を保存する') : (submitting ? '登録中…' : '登録する')}</button>
         </div>
       </form>
+      {topic && <section className="topic-delete-section" aria-label="お題の削除">
+        <p>削除すると管理一覧から除外され、関連レビューも閲覧できなくなります。</p>
+        <TopicDeleteButton topic={topic} disabled={submitting || unavailable} dirty={dirty}
+          onBusyChange={busy => { sending.current = busy; setSubmitting(busy) }}
+          onDeleted={() => { saved.current = true; navigate('/admin/topics?deleted=1', { replace: true }) }} />
+      </section>}
     </main>
   )
 }

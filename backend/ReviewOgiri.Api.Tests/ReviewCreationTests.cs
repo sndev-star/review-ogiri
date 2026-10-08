@@ -411,8 +411,10 @@ public class ReviewCreationTests
         Assert.Equal(1, topic.ReviewCount);
     }
 
-    [Fact(DisplayName = "非公開化がロックを先に取得した場合は待機中のレビュー投稿と編集を保存しない")]
-    public async Task Publication_ConcurrentWritesWaitAndRejectAfterUnpublishing()
+    [Theory(DisplayName = "非公開化・論理削除が先にロックした場合は待機中のレビュー投稿と編集を保存しない")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publication_ConcurrentWritesWaitAndRejectAfterHiding(bool delete)
     {
         await using var session = await Session.CreateAsync();
         using var create = await session.PostAsync(new { rating = 3, title = "元のタイトル", body = "元の本文" });
@@ -421,7 +423,7 @@ public class ReviewCreationTests
         using var scope = session.App.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        // 管理者の非公開化と同じ行ロックを保持し、両リクエストが実際に待機したことをDBで確認する。
+        // 管理者の非公開化・削除と同じ行ロックを保持し、両リクエストが実際に待機したことをDBで確認する。
         await db.Topics.FromSqlInterpolated($"SELECT * FROM \"Topics\" WHERE \"Id\" = {session.TopicId} FOR UPDATE").ToListAsync();
         var posting = session.PostAsync(new { rating = 5, title = "追加", body = "追加" }, token);
         var editing = session.PutAsync(review.Id, new { rating = 1, title = "変更", body = "変更", expectedUpdatedAt = (DateTimeOffset?)null }, token);
@@ -434,7 +436,10 @@ public class ReviewCreationTests
             if (waiting >= 2) break;
             await Task.Delay(25, timeout.Token);
         }
-        await db.Topics.Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.IsPublished, false));
+        if (delete)
+            await db.Topics.Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.DeletedAt, DateTimeOffset.UtcNow));
+        else
+            await db.Topics.Where(value => value.Id == session.TopicId).ExecuteUpdateAsync(set => set.SetProperty(value => value.IsPublished, false));
         await transaction.CommitAsync();
         using var post = await posting;
         using var edit = await editing;

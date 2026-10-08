@@ -2,7 +2,18 @@ import { getCsrfToken } from './authApi'
 
 export type TopicFields = 'Name' | 'Image' | 'Tags' | 'ExpectedVersion'
 export type EditableTopic = { id: number; name: string; imageUrl: string; tags: string[]; version: string; isPublished: boolean }
-export type AdminTopicPage = { items: (Omit<EditableTopic, 'version'> & { createdAt: string; reviewCount: number })[]; page: number; pageSize: number; totalCount: number }
+export type AdminTopicPage = { items: (EditableTopic & { createdAt: string; reviewCount: number })[]; page: number; pageSize: number; totalCount: number }
+
+/** 確認時の版とCSRFトークンを送り、画像やレビューを保持したまま論理削除する。 */
+export async function deleteTopic(topic: Pick<EditableTopic, 'id' | 'version'>): Promise<void> {
+  const token = await getCsrfToken()
+  const result = await fetch(`/api/admin/topics/${topic.id}`, {
+    method: 'DELETE', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+    body: JSON.stringify({ expectedVersion: topic.version }),
+  })
+  if (!result.ok) throw new TopicCreateError(result.status, {})
+}
 
 /** 非公開を含む管理専用一覧。公開用APIへは非公開情報を返さない。 */
 export async function getAdminTopics(page: number, signal: AbortSignal): Promise<AdminTopicPage> {
