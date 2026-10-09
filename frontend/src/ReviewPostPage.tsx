@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type { CurrentUser } from './authApi'
 import { getTopic, type TopicDetail } from './topicsApi'
-import { createReview, getMyReviewId, updateReview, ReviewApiError, type ReviewFields, type ReviewDetail } from './reviewsApi'
+import { createReview, deleteReview, getMyReviewId, updateReview, ReviewApiError, type ReviewFields, type ReviewDetail } from './reviewsApi'
 
 type LeaveGuardChange = (guard: (() => boolean) | null) => void
 type Props = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean; onLeaveGuardChange: LeaveGuardChange }
@@ -44,7 +44,7 @@ export function ReviewTopic({ topic }: { topic: { id: number; name: string; imag
   return <div className="review-topic"><img src={topic.imageUrl} alt={topic.name + 'のお題画像'} /><div><p className="eyebrow">TOPIC</p><h2><Link to={`/topics/${topic.id}`}>{topic.name}</Link></h2></div></div>
 }
 
-/** 投稿・編集の入力検証と離脱確認を共用し、保存中の二重送信を防ぐ。 */
+/** 投稿・編集の入力検証と離脱確認を共用し、本人の削除と保存中の二重送信を防ぐ。 */
 export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<TopicDetail, 'id' | 'name' | 'imageUrl'>; onLeaveGuardChange: LeaveGuardChange; review?: ReviewDetail }) {
   const navigate = useNavigate()
   const [rating, setRating] = useState(review?.rating ?? 0)
@@ -53,6 +53,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
   const [errors, setErrors] = useState<Partial<Record<ReviewFields, string>>>({})
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [expired, setExpired] = useState(false)
   const [conflictId, setConflictId] = useState<number | null>(null)
   const [editConflict, setEditConflict] = useState(false)
@@ -61,7 +62,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
   const dirty = rating !== (review?.rating ?? 0) || title !== (review?.title ?? '') || body !== (review?.body ?? '')
   const returnPath = review ? `/reviews/${review.id}/edit` : `/topics/${topic.id}/reviews/new`
   // SPA内の遷移と、再読み込み・タブを閉じる操作の両方で入力喪失を確認する。
-  const blocker = useBlocker(() => dirty && !saved.current)
+  const blocker = useBlocker(() => (dirty || sending.current) && !saved.current)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (sending.current) { blocker.reset(); return }
@@ -74,11 +75,32 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
     return () => onLeaveGuardChange(null)
   }, [dirty, submitting, onLeaveGuardChange])
   useEffect(() => {
-    if (!dirty) return
+    if (!dirty && !submitting) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [dirty, submitting])
+
+  async function handleDelete() {
+    if (!review || sending.current || expired || editConflict) return
+    const warning = 'このレビューを削除しますか？ 削除すると元に戻せません。' + (dirty ? '\n未保存の変更も破棄されます。' : '')
+    if (!window.confirm(warning)) return
+    sending.current = true; setSubmitting(true); setDeleting(true); setMessage(''); setErrors({})
+    try {
+      await deleteReview(review.id, review.updatedAt)
+      // 削除確認で未保存内容の破棄も承認済み。遷移時の離脱確認は重ねない。
+      saved.current = true
+      navigate(`/topics/${topic.id}`, { replace: true, state: { reviewDeleted: true } })
+    } catch (cause) {
+      if (cause instanceof ReviewApiError) {
+        if (cause.status === 401) { setExpired(true); setMessage('ログインが切れました。再度ログインしてください。') }
+        else if (cause.status === 403) setMessage('このレビューを削除する権限がありません。')
+        else if (cause.status === 404) setMessage('レビューまたはお題が非公開になったか、削除された可能性があります。')
+        else if (cause.status === 409) { setEditConflict(true); setMessage('別の画面で更新または削除されています。入力内容を確認してから再読み込みしてください。') }
+        else setMessage('削除できませんでした。時間をおいて再度お試しください。')
+      } else setMessage('削除できませんでした。通信状態を確認して再度お試しください。')
+    } finally { sending.current = false; setSubmitting(false); setDeleting(false) }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -148,9 +170,12 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
     {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: returnPath, reauthenticate: true }}>再ログインする</Link>}
     {editConflict && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。最新のレビューを読み込みますか？')) window.location.reload() }}>最新のレビューを再読み込み</button>}
     {conflictId !== null && <Link className="confirmation-link" to={`/reviews/${conflictId}`}>投稿したレビューを見る →</Link>}
-    <div className="topic-form-actions">
-      <Link className="admin-cancel-link" to={review ? `/reviews/${review.id}` : `/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
-      <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null || editConflict || Boolean(review && !dirty)}>{submitting ? (review ? '保存中…' : '投稿中…') : (review ? '変更を保存する' : 'レビューを投稿する')}</button>
+    <div className={review ? 'review-edit-actions' : undefined}>
+      {review && <button className="topic-delete-button review-delete-button" type="button" disabled={submitting || expired || editConflict} onClick={handleDelete}>{deleting ? '削除中…' : 'レビューを削除'}</button>}
+      <div className="topic-form-actions">
+        <Link className="admin-cancel-link" to={review ? `/reviews/${review.id}` : `/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
+        <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null || editConflict || Boolean(review && !dirty)}>{submitting && !deleting ? (review ? '保存中…' : '投稿中…') : (review ? '変更を保存する' : 'レビューを投稿する')}</button>
+      </div>
     </div>
   </form>
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { getTopic } from './topicsApi'
 import type { TopicDetail } from './topicsApi'
 import type { CurrentUser } from './authApi'
@@ -10,6 +10,8 @@ import { ReviewAction } from './ReviewAction'
 /** 公開中のお題と集計・レビュー一覧、投稿画面への入口を表示する。 */
 export function TopicDetailPage({ currentUser, authLoading, authError }: { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }) {
   const { id } = useParams()
+  const location = useLocation()
+  const reviewDeleted = (location.state as { reviewDeleted?: boolean } | null)?.reviewDeleted
   const [result, setResult] = useState<{ id: string; topic: TopicDetail | null } | null>(null)
   const [errorId, setErrorId] = useState<string | null>(null)
   const topic = result !== null && result.id === id ? result.topic : undefined
@@ -26,6 +28,7 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
 
   return (
     <main className="page-shell detail-shell">
+      {reviewDeleted && <p className="form-success" role="status">レビューを削除しました。</p>}
       {topic === undefined && !error && <p className="status-message" role="status">お題を読み込んでいます…</p>}
       {error && <div className="status-message" role="alert">お題を読み込めませんでした。<button type="button" onClick={() => window.location.reload()}>再読み込み</button></div>}
       {topic === null && !error && (

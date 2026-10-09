@@ -67,6 +67,17 @@ export async function updateReview(id: number, input: ReviewInput, expectedUpdat
   if (!response.ok) throw await readReviewError(response)
 }
 
+/** 本人のレビューを削除する。確認時の更新日時を照合し、古い画面からの削除を防ぐ。 */
+export async function deleteReview(id: number, expectedUpdatedAt: string | null): Promise<void> {
+  const token = await getCsrfToken()
+  const response = await fetch(`/api/reviews/${id}`, {
+    method: 'DELETE', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+    body: JSON.stringify({ expectedUpdatedAt }),
+  })
+  if (!response.ok) throw await readReviewError(response)
+}
+
 export async function getReview(id: string, signal: AbortSignal): Promise<ReviewDetail | null> {
   const response = await fetch(`/api/reviews/${encodeURIComponent(id)}`, { signal })
   if (response.status === 404) return null

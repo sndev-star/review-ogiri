@@ -324,6 +324,15 @@ h1, h2, h3, p { margin-top: 0; }
 .topic-delete-button { color: #a33b2d; background: #fff; border: 1px solid #cdaaa4; border-radius: 6px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 700; cursor: pointer; }
 .topic-delete-button:focus-visible { outline: 3px solid #dc6842; outline-offset: 2px; }
 .topic-delete-button:disabled { opacity: .5; cursor: not-allowed; }
+.review-edit-actions { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 30px; }
+.review-edit-actions .topic-form-actions { margin-top: 0; }
+.review-delete-button { min-height: 49px; font-size: 13px; }
+@media (max-width: 760px) {
+  .review-edit-actions { flex-direction: column-reverse; align-items: stretch; }
+  .review-edit-actions .topic-form-actions { flex-direction: column-reverse; }
+  .review-edit-actions .topic-form-actions > * { width: 100%; }
+  .review-delete-button { align-self: flex-start; }
+}
 .topic-delete-section { max-width: 750px; margin-top: 28px; padding: 22px; border: 1px solid #e8e3da; border-radius: 12px; }
 .topic-delete-section p { font-size: 13px; line-height: 1.8; }
 .topic-delete-control { max-width: 100%; }
