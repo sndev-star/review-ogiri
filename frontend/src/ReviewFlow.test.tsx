@@ -181,7 +181,7 @@ it('存在しないお題にはフォームを表示しない', async () => {
   expect(screen.queryByLabelText(/レビュータイトル/)).not.toBeInTheDocument()
 })
 
-it.each([true, false])('レビュー詳細のお題カードにタグと平均評価を表示し、投稿へ進める（未ログイン：%s）', async anonymous => {
+it.each([true, false])('レビュー詳細のお題カードにタグと平均評価を表示し、未投稿の閲覧者には投稿・編集ボタンを表示しない（未ログイン：%s）', async anonymous => {
   window.history.replaceState({}, '', '/reviews/42')
   mockApi({ anonymous, readTopic: () => response({ ...topic, averageRating: 4.5, reviewCount: 8 }) })
   render(<App />)
@@ -190,17 +190,8 @@ it.each([true, false])('レビュー詳細のお題カードにタグと平均�
   expect(within(card).getByLabelText('タグ')).toHaveTextContent('#朝')
   expect(await within(card).findByLabelText('平均評価 4.5 / 5、8件のレビュー')).toBeInTheDocument()
   expect(screen.getByLabelText('評価 3点 / 5点')).toBeInTheDocument()
-  const post = await within(card).findByRole('link', { name: '「二度寝」をレビューする' })
-  expect(post).toHaveAttribute('href', anonymous ? '/login' : '/topics/1/reviews/new')
-  await userEvent.click(post)
-  if (anonymous) {
-    await screen.findByRole('heading', { name: 'ログイン' })
-    await userEvent.type(screen.getByLabelText('メールアドレス'), member.email)
-    await userEvent.type(screen.getByLabelText('パスワード'), 'dummy-password')
-    await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
-  }
-  expect(await screen.findByLabelText('1点')).toBeInTheDocument()
-  expect(window.location.pathname).toBe('/topics/1/reviews/new')
+  expect(within(card).queryByRole('link', { name: /レビューする|編集する/ })).not.toBeInTheDocument()
+  expect(within(card).queryByRole('button')).not.toBeInTheDocument()
 })
 
 it('お題の評価取得に失敗してもレビュー本文を表示し、再取得できる', async () => {
@@ -216,19 +207,21 @@ it('お題の評価取得に失敗してもレビュー本文を表示し、再�
   expect(screen.queryByLabelText('タグ')).not.toBeInTheDocument()
 })
 
-it.each(['/topics/1', '/reviews/42'])('本人の投稿があれば編集表示になり、ログアウトで投稿表示に戻る（%s）', async path => {
+it.each(['/topics/1', '/reviews/42'])('本人の投稿があれば編集表示になり、ログアウトで編集ボタンを消す（%s）', async path => {
   window.history.replaceState({}, '', path)
   mockApi({ mine: 42 })
   render(<App />)
   expect(await screen.findByRole('link', { name: 'レビューを編集する' })).toHaveAttribute('href', '/reviews/42/edit')
   expect(screen.queryByRole('link', { name: '「二度寝」をレビューする' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
-  expect(await screen.findByRole('link', { name: '「二度寝」をレビューする' })).toHaveAttribute('href', '/login')
+  await screen.findByRole('link', { name: 'ログイン' })
+  if (path === '/topics/1') expect(await screen.findByRole('link', { name: '「二度寝」をレビューする' })).toHaveAttribute('href', '/login')
+  else expect(screen.queryByRole('link', { name: '「二度寝」をレビューする' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
-it.each(['/topics/1', '/reviews/42'])('未投稿なら投稿表示のままで新規フォームへ進む（%s）', async path => {
-  window.history.replaceState({}, '', path)
+it('お題詳細では未投稿なら投稿ボタンから新規フォームへ進む', async () => {
+  window.history.replaceState({}, '', '/topics/1')
   mockApi()
   render(<App />)
   await userEvent.click(await screen.findByRole('link', { name: '「二度寝」をレビューする' }))
@@ -236,8 +229,19 @@ it.each(['/topics/1', '/reviews/42'])('未投稿なら投稿表示のままで�
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
-it('他人のレビューを閲覧中でも自分の投稿を判定し、自分の編集画面へ進む', async () => {
+it('他人のレビュー詳細では、自分が同じお題に投稿済みでも投稿・編集ボタンを表示しない', async () => {
   window.history.replaceState({}, '', '/reviews/42')
+  mockApi({ mine: 77 })
+  render(<App />)
+  const card = await screen.findByRole('region', { name: 'お題情報' })
+  await within(card).findByLabelText('評価はまだありません、0件のレビュー')
+  expect(within(card).queryByRole('link', { name: /レビューする|編集する/ })).not.toBeInTheDocument()
+  expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+  expect(window.location.pathname).toBe('/reviews/42')
+})
+
+it('自分のレビュー詳細では編集ボタンから自分の編集画面へ進む', async () => {
+  window.history.replaceState({}, '', '/reviews/77')
   mockApi({ mine: 77 })
   render(<App />)
   await userEvent.click(await screen.findByRole('link', { name: 'レビューを編集する' }))
