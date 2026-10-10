@@ -225,9 +225,7 @@ h1, h2, h3, p { margin-top: 0; }
   .detail-hero { grid-template-columns: 1fr; gap: 23px; padding-bottom: 52px; }
   .detail-info { display: contents; }
   .detail-info .eyebrow { display: none; }
-  .detail-info h1 { order: -3; margin: 0; }
-  .tag-list { order: -2; }
-  .detail-image { order: -1; }
+  .detail-info h1 { margin: 0; }
   .detail-rating { margin: 0; }
   .coming-soon { margin-top: -16px; }
   .reviews-section { padding-top: 55px; }
