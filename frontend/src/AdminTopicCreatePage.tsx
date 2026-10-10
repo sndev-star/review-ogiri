@@ -149,7 +149,7 @@ export function AdminTopicForm({ topic, onLeaveGuardChange }: { topic?: Editable
               setErrors(current => ({ ...current, Image: undefined }))
             }} />
           {errors.Image ? <p className="field-error" id="topic-image-error" role="alert">{errors.Image}</p>
-            : <p className="field-help" id="topic-image-help">JPG・PNG・WebP、5MB以下。4:3の画像を推奨します。{topic && '選択しなければ現在の画像を保持します。'}</p>}
+            : <p className="field-help" id="topic-image-help">JPG・PNG・WebP、5MB以下。16:9の画像を推奨します。表示枠に合わせて画像の一部が切り抜かれます。{topic && '選択しなければ現在の画像を保持します。'}</p>}
           {(previewUrl || topic?.imageUrl) && <div className="topic-image-preview"><img src={previewUrl || topic?.imageUrl} alt={previewUrl ? '選択したお題画像のプレビュー' : '現在のお題画像'} /></div>}
           {topic && image && <button type="button" disabled={submitting} onClick={() => {
             setImage(null); setPreviewUrl(''); setErrors(current => ({ ...current, Image: undefined }))

@@ -44,7 +44,6 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
           <section className="detail-hero">
             <div className="detail-image"><img src={topic.imageUrl} alt={topic.name + 'のお題画像'} /></div>
             <div className="detail-info">
-              <p className="eyebrow"><span className="eyebrow-line" /> TOPIC</p>
               <h1>{topic.name}</h1>
               {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
               <div className="detail-rating"><Rating value={topic.averageRating} count={topic.reviewCount} /></div>
