@@ -20,7 +20,7 @@ namespace ReviewOgiri.Api.Tests;
 
 // 公開一覧の件数に投稿テストのお題が混ざらないよう、お題DBテストと直列化する。
 [Collection("Topic database")]
-public class ReviewCreationTests
+public partial class ReviewCreationTests
 {
     [Theory(DisplayName = "一般ユーザーと管理者はCookie認証で投稿でき、他人の投稿者IDを指定できない")]
     [InlineData(false)]
@@ -556,6 +556,7 @@ public class ReviewCreationTests
         public HttpClient Client { get; } = client;
         public string AuthorId { get; } = authorId;
         public int TopicId { get; } = topicId;
+        public List<string> VoterIds { get; } = [];
         public string Endpoint => $"/api/topics/{TopicId}/reviews";
 
         public async Task<string> GetTokenAsync()
@@ -635,6 +636,11 @@ public class ReviewCreationTests
             await db.Reviews.IgnoreQueryFilters().Where(review => review.TopicId == TopicId).ExecuteDeleteAsync();
             await db.Topics.IgnoreQueryFilters().Where(topic => topic.Id == TopicId).ExecuteDeleteAsync();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            foreach (var voterId in VoterIds)
+            {
+                var voter = await users.FindByIdAsync(voterId);
+                if (voter is not null) Assert.True((await users.DeleteAsync(voter)).Succeeded);
+            }
             var user = await users.FindByIdAsync(AuthorId);
             if (user is not null) Assert.True((await users.DeleteAsync(user)).Succeeded);
             Client.Dispose();

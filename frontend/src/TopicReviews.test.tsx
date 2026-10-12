@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 
 const topic = { id: 1, name: '二度寝', imageUrl: '/api/topics/1/image', tags: [], createdAt: '2026-10-06T00:00:00Z', averageRating: 3.5, reviewCount: 7 }
-const review = { id: 42, authorName: 'ねぼすけ', rating: 4, title: 'あと5分', body: '長い本文です。'.repeat(30), createdAt: '2026-10-06T00:00:00Z' }
+const review = { id: 42, authorName: 'ねぼすけ', rating: 4, title: 'あと5分', body: '長い本文です。'.repeat(30), createdAt: '2026-10-06T00:00:00Z', helpfulCount: 0, hasVoted: false, canVote: false }
 const response = (body: unknown, status = 200) => ({ ok: status === 200, status, json: async () => body }) as Response
 
 beforeEach(() => window.history.replaceState({}, '', '/topics/1'))

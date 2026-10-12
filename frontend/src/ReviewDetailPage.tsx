@@ -5,13 +5,15 @@ import { Rating } from './TopicUI'
 import { getTopic, type TopicDetail } from './topicsApi'
 import type { CurrentUser } from './authApi'
 import { ReviewAction } from './ReviewAction'
+import { HelpfulVoteButton } from './HelpfulVoteButton'
 
 type AuthState = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }
 
 /** 保存済みレビューをURLから再取得する。再読み込みでも投稿内容を確認できる。 */
 export function ReviewDetailPage(props: AuthState) {
   const { id = '' } = useParams()
-  return <ReviewDetailContent key={id} id={id} {...props} />
+  // 認証状態が変わったら取得し直し、別ユーザーの投票済み状態を表示しない。
+  return <ReviewDetailContent key={`${id}:${props.currentUser?.id ?? ''}:${props.authLoading}:${props.authError}`} id={id} {...props} />
 }
 
 function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
@@ -20,7 +22,7 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
   const [error, setError] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    getReview(id, controller.signal).then(setReview).catch(() => { if (!controller.signal.aborted) setError(true) })
+    getReview(id, controller.signal).then(value => { if (!controller.signal.aborted) setReview(value) }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [id])
   const created = (location.state as { created?: boolean } | null)?.created
@@ -39,6 +41,7 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
               <h2 id="review-heading">{review.title}</h2>
               <p className="review-meta">{review.authorName} <span>投稿日：<time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('ja-JP')}</time></span></p>
               <div className="review-body">{review.body}</div>
+              <HelpfulVoteButton review={review} {...auth} />
             </article>
             <Link className="back-link" to={`/topics/${review.topicId}`}>← 「{review.topicName}」のお題へ戻る</Link>
           </>}

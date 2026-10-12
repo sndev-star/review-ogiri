@@ -5,7 +5,7 @@ import App from './App'
 
 const topic = { id: 1, name: '二度寝', imageUrl: '/api/topics/1/image', tags: ['朝'], createdAt: '2026-10-06T00:00:00Z', averageRating: null, reviewCount: 0 }
 const member = { id: 'member', email: 'member@example.test', displayName: 'ねぼすけ', isAdmin: false }
-const detail = { id: 42, topicId: 1, topicName: topic.name, imageUrl: topic.imageUrl, tags: topic.tags, authorName: member.displayName, rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null }
+const detail = { id: 42, topicId: 1, topicName: topic.name, imageUrl: topic.imageUrl, tags: topic.tags, authorName: member.displayName, rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null, helpfulCount: 0, hasVoted: false, canVote: false }
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
 
 function mockApi(options: { anonymous?: boolean; mine?: number; postStatus?: number; fieldErrors?: Record<string, string[]>; post?: () => Promise<Response>; topicMissing?: boolean; network?: boolean; readTopic?: () => Response; readMine?: () => Response } = {}) {

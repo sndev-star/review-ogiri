@@ -6,6 +6,7 @@ import type { CurrentUser } from './authApi'
 import { Pagination, Rating } from './TopicUI'
 import { getTopicReviews, type ReviewPage, type ReviewSummary } from './reviewsApi'
 import { ReviewAction } from './ReviewAction'
+import { HelpfulVoteButton, type VoteAuth } from './HelpfulVoteButton'
 
 /** 公開中のお題と集計・レビュー一覧、投稿画面への入口を表示する。 */
 export function TopicDetailPage({ currentUser, authLoading, authError }: { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }) {
@@ -50,7 +51,7 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
               <ReviewAction topicId={topic.id} topicName={topic.name} currentUser={currentUser} authLoading={authLoading} authError={authError} />
             </div>
           </section>
-          <TopicReviews topicId={String(topic.id)} />
+          <TopicReviews topicId={String(topic.id)} currentUser={currentUser} authLoading={authLoading} authError={authError} />
           <Link className="back-link" to="/topics">← お題一覧へ戻る</Link>
         </>
       )}
@@ -58,15 +59,15 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
   )
 }
 
-function TopicReviews({ topicId }: { topicId: string }) {
+function TopicReviews({ topicId, ...auth }: { topicId: string } & VoteAuth) {
   const [params] = useSearchParams()
   const value = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(value) && value >= 1 && (value - 1) * 6 <= 2147483647 ? value : 1
-  return <ReviewList key={`${topicId}:${page}`} topicId={topicId} page={page} />
+  return <ReviewList key={`${topicId}:${page}:${auth.currentUser?.id ?? ''}:${auth.authLoading}:${auth.authError}`} topicId={topicId} page={page} {...auth} />
 }
 
 /** ページ単位で取得し、失敗してもお題情報と投稿導線は利用できるようにする。 */
-function ReviewList({ topicId, page }: { topicId: string; page: number }) {
+function ReviewList({ topicId, page, ...auth }: { topicId: string; page: number } & VoteAuth) {
   const [result, setResult] = useState<ReviewPage | null>()
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -87,7 +88,7 @@ function ReviewList({ topicId, page }: { topicId: string; page: number }) {
       : result === undefined ? <p className="status-message" role="status">レビューを読み込んでいます…</p>
         : result === null ? <p className="status-message">お題が見つかりません。削除された可能性があります。</p>
           : <>
-            {result.items.length > 0 ? <div className="review-list">{result.items.map(review => <ReviewRow key={review.id} review={review} />)}</div>
+            {result.items.length > 0 ? <div className="review-list">{result.items.map(review => <ReviewRow key={review.id} review={review} {...auth} />)}</div>
               : <div className="reviews-empty"><span className="empty-symbol" aria-hidden="true">“</span>
                 <h3>{result.totalCount === 0 ? 'まだレビューがありません。' : 'このページにはレビューがありません。'}</h3>
                 {result.totalCount === 0 ? <p>最初のレビューを投稿してみませんか？</p> : <Link to={`/topics/${topicId}`}>最初のページへ戻る</Link>}
@@ -97,7 +98,7 @@ function ReviewList({ topicId, page }: { topicId: string; page: number }) {
   </section>
 }
 
-function ReviewRow({ review }: { review: ReviewSummary }) {
+function ReviewRow({ review, ...auth }: { review: ReviewSummary } & VoteAuth) {
   const [expanded, setExpanded] = useState(false)
   // 改行の多い本文も省略対象にし、一覧から離れず全文を読めるようにする。
   const long = review.body.length > 140 || review.body.split('\n').length > 3
@@ -111,6 +112,7 @@ function ReviewRow({ review }: { review: ReviewSummary }) {
       <h3 id={`review-title-${review.id}`}><Link to={`/reviews/${review.id}`}>{review.title}</Link></h3>
       <p id={bodyId} className={'review-row-body' + (long && !expanded ? ' is-collapsed' : '')}>{review.body}</p>
       {long && <button className="review-expand" type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(value => !value)}>{expanded ? '閉じる' : 'もっと見る'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></button>}
+      <HelpfulVoteButton review={review} {...auth} />
     </div>
   </article>
 }

@@ -121,6 +121,126 @@ public class ReviewPersistenceTests
         Assert.Single(await db.Reviews.IgnoreQueryFilters().ToListAsync());
     }
 
+    [Fact(DisplayName = "票Migrationは既存レビューを保持し、投票の保存・取消・再投票とレビュー編集時の票保持ができる")]
+    public async Task HelpfulVote_PreservesExistingReviewAndAllowsRevoting()
+    {
+        await using var store = await TestStore.CreateAsync(seedReview: true);
+        var db = store.Db;
+        Assert.False(db.Database.HasPendingModelChanges());
+        var review = await db.Reviews.SingleAsync();
+        Assert.Equal("移行前の本文", review.Body);
+        db.Users.Add(new ApplicationUser { Id = "voter", DisplayName = "投票者" });
+        await db.SaveChangesAsync();
+        var vote = new ReviewHelpfulVote { ReviewId = review.Id, VoterId = "voter" };
+        db.ReviewHelpfulVotes.Add(vote);
+        await db.SaveChangesAsync();
+        Assert.True(vote.Id > 0);
+        Assert.NotEqual(default, vote.CreatedAt);
+        var voteId = vote.Id;
+        var createdAt = vote.CreatedAt;
+        review.Body = "編集後の本文";
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        vote = await db.ReviewHelpfulVotes.Include(value => value.Review).Include(value => value.Voter).SingleAsync();
+        Assert.Equal(voteId, vote.Id);
+        Assert.Equal(createdAt, vote.CreatedAt);
+        Assert.Equal("編集後の本文", vote.Review.Body);
+        Assert.Equal("投票者", vote.Voter.DisplayName);
+        await db.ReviewHelpfulVotes.Where(value => value.Id == voteId).ExecuteDeleteAsync();
+        db.ChangeTracker.Clear();
+        Assert.Empty(await db.ReviewHelpfulVotes.ToListAsync());
+        var revote = new ReviewHelpfulVote { ReviewId = review.Id, VoterId = "voter" };
+        db.ReviewHelpfulVotes.Add(revote);
+        await db.SaveChangesAsync();
+        Assert.True(revote.Id > voteId);
+    }
+
+    [Fact(DisplayName = "DBは同じレビューへの重複投票と存在しないレビュー・投票者の参照を拒否する")]
+    public async Task HelpfulVote_RejectsDuplicatesAndInvalidReferences()
+    {
+        await using var store = await TestStore.CreateAsync(seedReview: true);
+        var db = store.Db;
+        var reviewId = await db.Reviews.Select(value => value.Id).SingleAsync();
+        db.Users.AddRange(new ApplicationUser { Id = "voter", DisplayName = "投票者" },
+            new ApplicationUser { Id = "other-voter", DisplayName = "別の投票者" });
+        await db.SaveChangesAsync();
+        foreach (var invalid in new[] {
+            new ReviewHelpfulVote { ReviewId = int.MaxValue, VoterId = "voter" },
+            new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "missing-user" },
+            new ReviewHelpfulVote { ReviewId = reviewId, VoterId = null! }
+        })
+        {
+            db.ReviewHelpfulVotes.Add(invalid);
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Contains(((PostgresException)error.InnerException!).SqlState,
+                new[] { PostgresErrorCodes.ForeignKeyViolation, PostgresErrorCodes.NotNullViolation });
+            db.ChangeTracker.Clear();
+        }
+        db.ReviewHelpfulVotes.Add(new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "voter" });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        db.ReviewHelpfulVotes.Add(new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "voter" });
+        var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, ((PostgresException)duplicate.InnerException!).SqlState);
+        db.ChangeTracker.Clear();
+        var otherReview = store.NewReview();
+        otherReview.AuthorId = "other-voter";
+        db.Reviews.Add(otherReview);
+        await db.SaveChangesAsync();
+        db.ReviewHelpfulVotes.AddRange(
+            new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "other-voter" },
+            new ReviewHelpfulVote { ReviewId = otherReview.Id, VoterId = "voter" });
+        await db.SaveChangesAsync();
+        Assert.Equal(3, await db.ReviewHelpfulVotes.CountAsync());
+    }
+
+    [Fact(DisplayName = "レビューの物理削除はDBで票も削除し、票を持つ投票者の物理削除は拒否する")]
+    public async Task HelpfulVote_CascadesReviewDeletionAndRestrictsVoterDeletion()
+    {
+        await using var store = await TestStore.CreateAsync(seedReview: true);
+        var db = store.Db;
+        var reviewId = await db.Reviews.Select(value => value.Id).SingleAsync();
+        db.Users.Add(new ApplicationUser { Id = "voter", DisplayName = "投票者" });
+        db.ReviewHelpfulVotes.Add(new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "voter" });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Users.Where(value => value.Id == "voter").ExecuteDeleteAsync());
+        Assert.Equal(PostgresErrorCodes.RestrictViolation, error.SqlState);
+        // APIと同じ直接DELETEでも、EFの追跡に依存せず外部キーで票を片付ける。
+        await db.Reviews.Where(value => value.Id == reviewId).ExecuteDeleteAsync();
+        Assert.Empty(await db.ReviewHelpfulVotes.IgnoreQueryFilters().ToListAsync());
+        Assert.True(await db.Users.AnyAsync(value => value.Id == "voter"));
+        Assert.True(await db.Topics.AnyAsync(value => value.Id == store.TopicId));
+    }
+
+    [Fact(DisplayName = "お題の非公開・論理削除は票を保持して取得・集計から除外し、投稿者の退会は受けた票を保持する")]
+    public async Task HelpfulVote_RespectsPublicationAndLogicalDeletion()
+    {
+        await using var store = await TestStore.CreateAsync(seedReview: true);
+        var db = store.Db;
+        var reviewId = await db.Reviews.Select(value => value.Id).SingleAsync();
+        db.Users.Add(new ApplicationUser { Id = "voter", DisplayName = "投票者" });
+        db.ReviewHelpfulVotes.Add(new ReviewHelpfulVote { ReviewId = reviewId, VoterId = "voter" });
+        await db.SaveChangesAsync();
+        var author = await db.Users.SingleAsync(value => value.Id == "existing-author");
+        author.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await db.ReviewHelpfulVotes.CountAsync());
+        var topic = await db.Topics.SingleAsync();
+        topic.IsPublished = false;
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await db.ReviewHelpfulVotes.CountAsync());
+        Assert.Equal(0, await db.ReviewHelpfulVotes.Include(value => value.Review).CountAsync());
+        Assert.Equal(1, await db.ReviewHelpfulVotes.IgnoreQueryFilters().CountAsync());
+        topic.IsPublished = true;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await db.ReviewHelpfulVotes.CountAsync());
+        topic.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await db.ReviewHelpfulVotes.CountAsync());
+        Assert.Equal(1, await db.ReviewHelpfulVotes.IgnoreQueryFilters().CountAsync());
+    }
+
     /// <summary>テストDB内の一時スキーマに限定してMigrationを実行し、終了時に同じスキーマだけを削除する。</summary>
     private sealed class TestStore(NpgsqlConnection admin, NpgsqlConnection connection, string schema,
         ReviewOgiriDbContext db, int topicId) : IAsyncDisposable
@@ -129,7 +249,7 @@ public class ReviewPersistenceTests
         public int TopicId { get; } = topicId;
         public Review NewReview() => new() { TopicId = TopicId, AuthorId = "existing-author", Rating = 3, Title = "タイトル", Body = "本文" };
 
-        public static async Task<TestStore> CreateAsync()
+        public static async Task<TestStore> CreateAsync(bool seedReview = false)
         {
             var configuration = new ConfigurationBuilder().AddUserSecrets("review-ogiri-2b79ef6b-32c5-49fa-95cb-a25c9e56190a").Build();
             var settings = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("TestConnection")
@@ -158,6 +278,14 @@ public class ReviewPersistenceTests
                 // 旧スキーマには公開状態の列がないため、移行前データはSQLで登録する。
                 await using var seedTopic = new NpgsqlCommand("INSERT INTO \"Topics\" (\"Name\", \"ImageBlobName\") VALUES ('既存のお題', 'existing.png') RETURNING \"Id\"", connection);
                 var topicId = (int)(await seedTopic.ExecuteScalarAsync())!;
+                await migrator.MigrateAsync("20261007113658_AddTopicPublication");
+                if (seedReview)
+                {
+                    // 票テーブル追加前のレビューがMigration後も保持されることを確認する。
+                    db.Reviews.Add(new Review { TopicId = topicId, AuthorId = "existing-author", Rating = 3,
+                        Title = "移行前のレビュー", Body = "移行前の本文" });
+                    await db.SaveChangesAsync();
+                }
                 await migrator.MigrateAsync();
                 db.ChangeTracker.Clear();
                 Assert.Equal("既存の投稿者", (await db.Users.SingleAsync()).DisplayName);

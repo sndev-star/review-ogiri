@@ -36,7 +36,7 @@ public sealed class ReviewDeletionService(ReviewOgiriDbContext db)
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (topic is null) return ReviewDeletionStatus.NotFound;
 
-        // 古い画面での削除を拒否する。行を消すため復元できず、票テーブルは現時点では未実装。
+        // 古い画面での削除を拒否する。復元はできず、付いた票もDBの外部キーで連動削除される。
         var expected = request.ExpectedUpdatedAt?.ToUniversalTime();
         var deleted = await db.Reviews.Where(value => value.Id == id && value.AuthorId == authorId
                 && value.UpdatedAt == expected).ExecuteDeleteAsync(cancellationToken);

@@ -5,7 +5,7 @@ using ReviewOgiri.Api.Authorization;
 
 namespace ReviewOgiri.Api.Data;
 
-/// <summary>Identityのユーザー・ロールと、お題・タグ・レビューの保存設定をまとめる。</summary>
+/// <summary>Identityのユーザー・ロールと、お題・タグ・レビュー・票の保存設定をまとめる。</summary>
 public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
 {
@@ -16,6 +16,8 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
     public DbSet<TopicTag> TopicTags => Set<TopicTag>();
 
     public DbSet<Review> Reviews => Set<Review>();
+
+    public DbSet<ReviewHelpfulVote> ReviewHelpfulVotes => Set<ReviewHelpfulVote>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -78,6 +80,23 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
                 .OnDelete(DeleteBehavior.Restrict);
             // 投稿者が退会してもレビューは残す。非公開・削除済みのお題を公開取得・集計から除く。
             entity.HasQueryFilter(review => review.Topic.DeletedAt == null && review.Topic.IsPublished);
+        });
+
+        builder.Entity<ReviewHelpfulVote>(entity =>
+        {
+            entity.Property(vote => vote.Id).UseIdentityByDefaultColumn();
+            entity.Property(vote => vote.VoterId).IsRequired();
+            entity.Property(vote => vote.CreatedAt).HasDefaultValueSql("now()");
+            // 同時投票でも1人1票を守る。取消後は同じ組み合わせで再投票できる。
+            entity.HasIndex(vote => new { vote.ReviewId, vote.VoterId }).IsUnique();
+            // レビューの物理削除と票の削除をDBで一体化し、孤立した票を残さない。
+            entity.HasOne(vote => vote.Review).WithMany().HasForeignKey(vote => vote.ReviewId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // 退会は論理的な無効化と票の明示削除で扱い、不用意なユーザー削除を防ぐ。
+            entity.HasOne(vote => vote.Voter).WithMany().HasForeignKey(vote => vote.VoterId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // お題の非公開・論理削除では票を保持し、通常の取得・集計からだけ除く。
+            entity.HasQueryFilter(vote => vote.Review.Topic.DeletedAt == null && vote.Review.Topic.IsPublished);
         });
 
         builder.Entity<TopicTag>(entity =>

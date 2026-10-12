@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ReviewOgiri.Api.Data;
@@ -5,14 +6,14 @@ using ReviewOgiri.Api.Data;
 namespace ReviewOgiri.Api.Reviews;
 
 public sealed record ReviewSummaryResponse(int Id, string AuthorName, int Rating, string Title,
-    string Body, DateTimeOffset CreatedAt);
+    string Body, DateTimeOffset CreatedAt, int HelpfulCount, bool HasVoted, bool CanVote);
 public sealed record ReviewPageResponse(IReadOnlyList<ReviewSummaryResponse> Items,
     int Page, int PageSize, int TotalCount);
 
 /// <summary>公開中のお題のレビュー一覧を認証なしで閲覧する。</summary>
 [ApiController]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ReviewListController(ReviewOgiriDbContext db) : ControllerBase
+public sealed class ReviewListController(ReviewOgiriDbContext db, UserManager<ApplicationUser> users) : ControllerBase
 {
     private const int PageSize = 6;
 
@@ -31,13 +32,18 @@ public sealed class ReviewListController(ReviewOgiriDbContext db) : ControllerBa
             return NotFound();
 
         // 削除済みのお題はフィルターで除外し、退会者の氏名や個人情報は公開しない。
+        var user = User.Identity?.IsAuthenticated == true ? await users.GetUserAsync(User) : null;
+        var voterId = user is { DeletedAt: null, EmailConfirmed: true } ? user.Id : null;
         var query = db.Reviews.AsNoTracking().Where(review => review.TopicId == topicId);
         var count = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(review => review.CreatedAt).ThenByDescending(review => review.Id)
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(review => new ReviewSummaryResponse(review.Id,
                 review.Author.DeletedAt == null ? review.Author.DisplayName : "退会済みユーザー",
-                review.Rating, review.Title, review.Body, review.CreatedAt))
+                review.Rating, review.Title, review.Body, review.CreatedAt,
+                db.ReviewHelpfulVotes.Count(vote => vote.ReviewId == review.Id),
+                voterId != null && db.ReviewHelpfulVotes.Any(vote => vote.ReviewId == review.Id && vote.VoterId == voterId),
+                voterId != null && review.AuthorId != voterId))
             .ToArrayAsync(cancellationToken);
         return Ok(new ReviewPageResponse(items, page, PageSize, count));
     }

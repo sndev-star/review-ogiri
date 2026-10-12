@@ -2,17 +2,19 @@ import { getCsrfToken } from './authApi'
 
 export type ReviewFields = 'Rating' | 'Title' | 'Body' | 'Review'
 export type ReviewInput = { rating: number; title: string; body: string }
-export type ReviewDetail = ReviewInput & {
+export type HelpfulVote = { helpfulCount: number; hasVoted: boolean }
+export type HelpfulReview = HelpfulVote & { canVote: boolean }
+export type ReviewDetail = ReviewInput & HelpfulReview & {
   id: number; topicId: number; topicName: string; imageUrl: string; tags: string[]
   authorName: string; createdAt: string; updatedAt: string | null
 }
 
-export type ReviewSummary = ReviewInput & { id: number; authorName: string; createdAt: string }
+export type ReviewSummary = ReviewInput & HelpfulReview & { id: number; authorName: string; createdAt: string }
 export type ReviewPage = { items: ReviewSummary[]; page: number; pageSize: number; totalCount: number }
 
 /** 公開中のお題のレビューを新着順・6件ずつ取得する。 */
 export async function getTopicReviews(topicId: string, page: number, signal: AbortSignal): Promise<ReviewPage | null> {
-  const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/reviews?page=${page}`, { signal })
+  const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/reviews?page=${page}`, { signal, credentials: 'same-origin', cache: 'no-store' })
   if (response.status === 404) return null
   if (!response.ok) throw new ReviewApiError(response.status)
   return response.json() as Promise<ReviewPage>
@@ -79,8 +81,19 @@ export async function deleteReview(id: number, expectedUpdatedAt: string | null)
 }
 
 export async function getReview(id: string, signal: AbortSignal): Promise<ReviewDetail | null> {
-  const response = await fetch(`/api/reviews/${encodeURIComponent(id)}`, { signal })
+  const response = await fetch(`/api/reviews/${encodeURIComponent(id)}`, { signal, credentials: 'same-origin', cache: 'no-store' })
   if (response.status === 404) return null
   if (!response.ok) throw new ReviewApiError(response.status)
   return response.json() as Promise<ReviewDetail>
+}
+
+/** 再送でも状態が反転しないよう、希望する投票状態をPUT/DELETEで明示して保存する。 */
+export async function setHelpfulVote(id: number, hasVoted: boolean): Promise<HelpfulVote> {
+  const token = await getCsrfToken()
+  const response = await fetch(`/api/reviews/${id}/helpful`, {
+    method: hasVoted ? 'PUT' : 'DELETE', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'X-CSRF-TOKEN': token },
+  })
+  if (!response.ok) throw new ReviewApiError(response.status)
+  return response.json() as Promise<HelpfulVote>
 }

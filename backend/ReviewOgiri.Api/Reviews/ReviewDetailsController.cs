@@ -8,7 +8,7 @@ namespace ReviewOgiri.Api.Reviews;
 
 public sealed record ReviewDetailResponse(int Id, int TopicId, string TopicName, string ImageUrl,
     string[] Tags, string AuthorName, int Rating, string Title, string Body,
-    DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt, int HelpfulCount, bool HasVoted, bool CanVote);
 
 /// <summary>投稿後の閲覧と、自分の投稿の有無を確認する。</summary>
 [ApiController]
@@ -27,11 +27,21 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
             .Include(value => value.Topic).ThenInclude(topic => topic.TopicTags).ThenInclude(link => link.Tag)
             .SingleOrDefaultAsync(value => value.Id == id, cancellationToken);
         if (review is null) return NotFound();
+        // 公開閲覧はログイン不要。無効なCookieのユーザーは匿名と同じ投票状態を返す。
+        var user = User.Identity?.IsAuthenticated == true ? await users.GetUserAsync(User) : null;
+        var voterId = user is { DeletedAt: null, EmailConfirmed: true } ? user.Id : null;
+        // 票数と本人の状態は1回のSQLで取得し、途中の取消による食い違いを防ぐ。
+        var helpful = await db.Reviews.Where(value => value.Id == id).Select(value => new {
+            Count = db.ReviewHelpfulVotes.Count(vote => vote.ReviewId == value.Id),
+            HasVoted = voterId != null && db.ReviewHelpfulVotes.Any(vote => vote.ReviewId == value.Id && vote.VoterId == voterId)
+        }).SingleOrDefaultAsync(cancellationToken);
+        if (helpful is null) return NotFound();
         return Ok(new ReviewDetailResponse(review.Id, review.TopicId, review.Topic.Name,
             $"/api/topics/{review.TopicId}/image",
             review.Topic.TopicTags.Select(link => link.Tag.Name).OrderBy(name => name).ToArray(),
             review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー",
-            review.Rating, review.Title, review.Body, review.CreatedAt, review.UpdatedAt));
+            review.Rating, review.Title, review.Body, review.CreatedAt, review.UpdatedAt,
+            helpful.Count, helpful.HasVoted, voterId is not null && review.AuthorId != voterId));
     }
 
     /// <summary>認証ユーザーが対象のお題に投稿したレビューIDを返す。</summary>

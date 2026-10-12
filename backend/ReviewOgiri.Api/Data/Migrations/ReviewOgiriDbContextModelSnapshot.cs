@@ -292,6 +292,36 @@ namespace ReviewOgiri.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ReviewOgiri.Api.Data.ReviewHelpfulVote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("ReviewId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VoterId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VoterId");
+
+                    b.HasIndex("ReviewId", "VoterId")
+                        .IsUnique();
+
+                    b.ToTable("ReviewHelpfulVotes");
+                });
+
             modelBuilder.Entity("ReviewOgiri.Api.Data.Tag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -433,6 +463,25 @@ namespace ReviewOgiri.Api.Data.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("Topic");
+                });
+
+            modelBuilder.Entity("ReviewOgiri.Api.Data.ReviewHelpfulVote", b =>
+                {
+                    b.HasOne("ReviewOgiri.Api.Data.Review", "Review")
+                        .WithMany()
+                        .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ReviewOgiri.Api.Data.ApplicationUser", "Voter")
+                        .WithMany()
+                        .HasForeignKey("VoterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Review");
+
+                    b.Navigation("Voter");
                 });
 
             modelBuilder.Entity("ReviewOgiri.Api.Data.TopicTag", b =>

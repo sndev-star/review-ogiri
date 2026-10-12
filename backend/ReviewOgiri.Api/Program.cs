@@ -89,6 +89,7 @@ builder.Services.AddScoped<TopicDeletionService>();
 builder.Services.AddScoped<ReviewCreationService>();
 builder.Services.AddScoped<ReviewUpdateService>();
 builder.Services.AddScoped<ReviewDeletionService>();
+builder.Services.AddScoped<ReviewHelpfulVoteService>();
 builder.Services.AddScoped<InitialAdminCreator>();
 
 // 通常起動やテスト実行でDB・Blobを初期化しないよう、専用引数と開発環境に限定する。
