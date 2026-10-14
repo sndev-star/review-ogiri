@@ -1,6 +1,6 @@
 namespace ReviewOgiri.Api.Topics;
 
-/// <summary>お題一覧のカードへ表示する情報。評価値はレビュー機能追加後に算出する。</summary>
+/// <summary>お題一覧のカードへ表示する情報。平均評価・件数は保存済みレビューから算出する。</summary>
 public sealed record TopicSummaryResponse(
     int Id,
     string Name,

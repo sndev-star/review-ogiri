@@ -236,6 +236,8 @@ h1, h2, h3, p { margin-top: 0; }
   .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .topic-card-body { padding: 16px 13px; }
   .topic-card h2 { font-size: 16px; }
+  .topic-card .review-count { flex-basis: 100%; }
+  .topic-card .rating-divider { display: none; }
   .detail-shell { padding-top: 34px; }
   .detail-hero { grid-template-columns: 1fr; gap: 23px; padding-bottom: 52px; }
   .coming-soon { margin-top: -16px; }

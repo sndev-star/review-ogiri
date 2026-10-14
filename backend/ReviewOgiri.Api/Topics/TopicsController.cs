@@ -12,7 +12,7 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
 {
     private const int PageSize = 24;
 
-    /// <summary>公開中のお題とタグを新着順で24件ずつ返す。</summary>
+    /// <summary>公開中のお題とタグ・レビュー集計を新着順で24件ずつ返す。</summary>
     /// <param name="page">1から始まるページ番号。</param>
     /// <param name="cancellationToken">リクエスト中断時に処理を停止するトークン。</param>
     /// <returns>一覧と総件数。ページ番号が範囲外の場合は400。</returns>
@@ -36,10 +36,17 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
             .Take(PageSize)
             .ToListAsync(cancellationToken);
 
+        // 表示するページのお題だけをまとめて集計し、カードごとの追加問い合わせを避ける。
+        var ids = topics.Select(topic => topic.Id).ToArray();
+        var summaries = await db.Reviews.Where(review => ids.Contains(review.TopicId))
+            .GroupBy(review => review.TopicId)
+            .Select(group => new { TopicId = group.Key, Average = group.Average(review => (double)review.Rating), Count = group.Count() })
+            .ToDictionaryAsync(summary => summary.TopicId, cancellationToken);
         var items = topics.Select(topic => new TopicSummaryResponse(
             topic.Id, topic.Name, ImageUrl(topic.Id),
             topic.TopicTags.Select(link => link.Tag.Name).OrderBy(name => name).ToArray(),
-            topic.CreatedAt, null, 0)).ToArray();
+            topic.CreatedAt, summaries.GetValueOrDefault(topic.Id)?.Average,
+            summaries.GetValueOrDefault(topic.Id)?.Count ?? 0)).ToArray();
         return Ok(new TopicPageResponse(items, page, PageSize, totalCount));
     }
 

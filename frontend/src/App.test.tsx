@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -13,6 +13,25 @@ beforeEach(() => window.history.replaceState({}, '', '/topics'))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('お題の画面', () => {
+  it('一覧のカードに平均点・半分の星・件数を表示し、未投稿は評価なしと0件を表示する', async () => {
+    const topics = [
+      { id: 1, name: '月曜日', averageRating: 3.5, reviewCount: 2 },
+      { id: 2, name: '二度寝', averageRating: 5, reviewCount: 1 },
+      { id: 3, name: '重力', averageRating: null, reviewCount: 0 },
+    ].map(topic => ({ ...topic, tags: [], imageUrl: `/api/topics/${topic.id}/image`, createdAt: '2026-10-13T00:00:00Z' }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me'
+      ? jsonResponse(null, 401) : jsonResponse({ items: topics, page: 1, pageSize: 24, totalCount: 3 })))
+    render(<App />)
+    const rated = await screen.findByRole('link', { name: '月曜日のお題を見る' })
+    expect(within(rated).getByLabelText('平均評価 3.5 / 5、2件のレビュー')).toBeInTheDocument()
+    expect(rated.querySelector('.stars-filled')).toHaveStyle({ width: '70%' })
+    expect(within(screen.getByRole('link', { name: '二度寝のお題を見る' })).getByLabelText('平均評価 5.0 / 5、1件のレビュー')).toBeInTheDocument()
+    const empty = screen.getByRole('link', { name: '重力のお題を見る' })
+    expect(within(empty).getByLabelText('評価はまだありません、0件のレビュー')).toBeInTheDocument()
+    expect(within(empty).getByText('–')).toBeInTheDocument()
+    expect(empty.querySelector('.stars-filled')).toHaveStyle({ width: '0%' })
+    expect(screen.queryByText('レビュー集計は準備中です。')).not.toBeInTheDocument()
+  })
   it('一覧のカードから詳細に移動し、タグと投稿への導線を表示する', async () => {
     const topic = {
       id, name: '月曜日', imageUrl: '/api/topics/' + id + '/image',

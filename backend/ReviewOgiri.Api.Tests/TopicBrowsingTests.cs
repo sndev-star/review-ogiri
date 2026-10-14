@@ -97,6 +97,65 @@ public class TopicBrowsingTests
         }
     }
 
+    [Fact(DisplayName = "お題一覧の集計は詳細と一致し、退会者の投稿を含め、編集・削除を反映する")]
+    public async Task GetPage_ReturnsReviewAggregatesAndReflectsChanges()
+    {
+        await using var app = CreateApp();
+        var topics = new[] { NewTopic(1), NewTopic(2), NewTopic(3), NewTopic(4) };
+        topics[2].IsPublished = false;
+        topics[3].DeletedAt = DateTimeOffset.UtcNow;
+        await SeedAsync(app, topics);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        var authors = new[] {
+            new ApplicationUser { Id = Guid.NewGuid().ToString(), DisplayName = "投稿者" },
+            new ApplicationUser { Id = Guid.NewGuid().ToString(), DisplayName = "退会者", DeletedAt = DateTimeOffset.UtcNow }
+        };
+        try
+        {
+            db.Users.AddRange(authors);
+            var first = new Review { TopicId = topics[0].Id, AuthorId = authors[0].Id, Rating = 2, Title = "評価2", Body = "本文" };
+            db.Reviews.AddRange(first,
+                new Review { TopicId = topics[0].Id, AuthorId = authors[1].Id, Rating = 5, Title = "評価5", Body = "本文" },
+                new Review { TopicId = topics[2].Id, AuthorId = authors[0].Id, Rating = 1, Title = "非公開", Body = "本文" },
+                new Review { TopicId = topics[3].Id, AuthorId = authors[0].Id, Rating = 1, Title = "削除済み", Body = "本文" });
+            await db.SaveChangesAsync();
+            using var client = app.CreateClient();
+            var page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            Assert.DoesNotContain(page.Items, item => item.Id == topics[2].Id || item.Id == topics[3].Id);
+            var item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
+            Assert.Equal(3.5, item.AverageRating);
+            Assert.Equal(2, item.ReviewCount);
+            var detail = (await client.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{topics[0].Id}"))!;
+            Assert.Equal(detail.AverageRating, item.AverageRating);
+            Assert.Equal(detail.ReviewCount, item.ReviewCount);
+            var empty = Assert.Single(page.Items, item => item.Id == topics[1].Id);
+            Assert.Null(empty.AverageRating);
+            Assert.Equal(0, empty.ReviewCount);
+            await db.Reviews.Where(review => review.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(review => review.Rating, 3));
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            Assert.Equal(4, Assert.Single(page.Items, item => item.Id == topics[0].Id).AverageRating);
+            await db.Reviews.Where(review => review.Id == first.Id).ExecuteDeleteAsync();
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
+            Assert.Equal(5, item.AverageRating);
+            Assert.Equal(1, item.ReviewCount);
+            await db.Reviews.Where(review => review.TopicId == topics[0].Id).ExecuteDeleteAsync();
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
+            Assert.Null(item.AverageRating);
+            Assert.Equal(0, item.ReviewCount);
+        }
+        finally
+        {
+            var ids = topics.Select(topic => topic.Id).ToArray();
+            await db.Reviews.IgnoreQueryFilters().Where(review => ids.Contains(review.TopicId)).ExecuteDeleteAsync();
+            await DeleteAsync(app, topics);
+            var authorIds = authors.Select(author => author.Id).ToArray();
+            await db.Users.Where(user => authorIds.Contains(user.Id)).ExecuteDeleteAsync();
+        }
+    }
+
     private static Topic NewTopic(int index) => new()
     {
         IsPublished = true,
