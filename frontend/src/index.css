@@ -113,7 +113,7 @@ h1, h2, h3, p { margin-top: 0; }
 .helpful-button, .helpful-count { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 .helpful-icon { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
 .helpful-number { font-variant-numeric: tabular-nums; }
-.helpful-button { min-height: 44px; padding: 10px 14px; border: 1px solid #ddd7ce; border-radius: 6px; background: #fff; color: #65675f; font-family: inherit; cursor: pointer; }
+.helpful-button { min-height: 44px; padding: 10px 14px; border: 1px solid #ddd7ce; border-radius: 999px; background: #fff; color: #65675f; font-family: inherit; cursor: pointer; }
 .helpful-button:hover:not(:disabled) { border-color: #dc673f; color: #b54b29; }
 .helpful-button.is-voted { border-color: #dc673f; background: #fff1ea; color: #b54b29; }
 .helpful-button:disabled { opacity: .65; cursor: default; }
