@@ -67,11 +67,15 @@ function ReviewTopicSummary({ review, currentUser, authLoading, authError }: { r
     <div className="review-topic-summary-info">
       <h2><Link to={`/topics/${review.topicId}`}>{name}</Link></h2>
       {tags.length > 0 && <div className="tag-list" aria-label="タグ">{tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
-      {error ? <p className="field-help" role="alert">お題の評価を読み込めませんでした。<button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>再読み込み</button></p>
-        : topic === undefined ? <p className="field-help" role="status">お題の評価を読み込んでいます…</p>
-          : topic === null ? <p className="field-help">お題が見つかりません。</p>
-            : <Rating value={topic.averageRating} count={topic.reviewCount} />}
-      {topic !== null && <ReviewAction topicId={review.topicId} reviewId={review.id} currentUser={currentUser} authLoading={authLoading} authError={authError} />}
+      <div className="review-topic-summary-actions">
+        <div className="review-topic-summary-rating">
+          {error ? <p className="field-help" role="alert">お題の評価を読み込めませんでした。<button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>再読み込み</button></p>
+            : topic === undefined ? <p className="field-help" role="status">お題の評価を読み込んでいます…</p>
+              : topic === null ? <p className="field-help">お題が見つかりません。</p>
+                : <Rating value={topic.averageRating} count={topic.reviewCount} />}
+        </div>
+        {topic !== null && <div className="review-topic-summary-action"><ReviewAction topicId={review.topicId} currentUser={currentUser} authLoading={authLoading} authError={authError} /></div>}
+      </div>
     </div>
   </section>
 }

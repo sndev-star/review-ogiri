@@ -295,6 +295,9 @@ h1, h2, h3, p { margin-top: 0; }
 .review-topic-summary-info { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .review-topic-summary h2 { margin: 0; font-size: 23px; overflow-wrap: anywhere; }
 .review-topic-summary .tag-list { margin: 0; order: 0; }
+.review-topic-summary-actions { align-self: stretch; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.review-topic-summary-rating { min-width: 0; }
+.review-topic-summary-action { min-width: 0; max-width: 100%; margin-left: auto; }
 .review-topic-summary .rating { flex-wrap: wrap; }
 .review-topic-summary .stars { font-size: 20px; }
 .review-topic-summary .primary-button { width: auto; max-width: 100%; min-height: 42px; padding: 10px 18px; font-size: 13px; text-align: center; }

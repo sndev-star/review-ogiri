@@ -181,7 +181,7 @@ it('存在しないお題にはフォームを表示しない', async () => {
   expect(screen.queryByLabelText(/レビュータイトル/)).not.toBeInTheDocument()
 })
 
-it.each([true, false])('レビュー詳細のお題カードにタグと平均評価を表示し、未投稿の閲覧者には投稿・編集ボタンを表示しない（未ログイン：%s）', async anonymous => {
+it.each([true, false])('レビュー詳細のお題カードにタグ・平均評価と未投稿の閲覧者への投稿ボタンを表示する（未ログイン：%s）', async anonymous => {
   window.history.replaceState({}, '', '/reviews/42')
   mockApi({ anonymous, readTopic: () => response({ ...topic, averageRating: 4.5, reviewCount: 8 }) })
   render(<App />)
@@ -190,7 +190,7 @@ it.each([true, false])('レビュー詳細のお題カードにタグと平均�
   expect(within(card).getByLabelText('タグ')).toHaveTextContent('#朝')
   expect(await within(card).findByLabelText('平均評価 4.5 / 5、8件のレビュー')).toBeInTheDocument()
   expect(screen.getByLabelText('評価 3点 / 5点')).toBeInTheDocument()
-  expect(within(card).queryByRole('link', { name: /レビューを投稿する|編集する/ })).not.toBeInTheDocument()
+  expect(await within(card).findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', anonymous ? '/login' : '/topics/1/reviews/new')
   expect(within(card).queryByRole('button')).not.toBeInTheDocument()
 })
 
@@ -215,8 +215,7 @@ it.each(['/topics/1', '/reviews/42'])('本人の投稿があれば編集表示�
   expect(screen.queryByRole('link', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
   await screen.findByRole('link', { name: 'ログイン' })
-  if (path === '/topics/1') expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
-  else expect(screen.queryByRole('link', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
@@ -229,13 +228,13 @@ it('お題詳細では未投稿なら投稿ボタンから新規フォームへ�
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
-it('他人のレビュー詳細では、自分が同じお題に投稿済みでも投稿・編集ボタンを表示しない', async () => {
+it('他人のレビュー詳細でも、自分が同じお題に投稿済みなら自分の編集ボタンを表示する', async () => {
   window.history.replaceState({}, '', '/reviews/42')
   mockApi({ mine: 77 })
   render(<App />)
   const card = await screen.findByRole('region', { name: 'お題情報' })
   await within(card).findByLabelText('評価はまだありません、0件のレビュー')
-  expect(within(card).queryByRole('link', { name: /レビューを投稿する|編集する/ })).not.toBeInTheDocument()
+  expect(await within(card).findByRole('link', { name: 'レビューを編集する' })).toHaveAttribute('href', '/reviews/77/edit')
   expect(within(card).queryByRole('button')).not.toBeInTheDocument()
   expect(window.location.pathname).toBe('/reviews/42')
 })
