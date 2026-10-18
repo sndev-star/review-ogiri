@@ -1,7 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap');
 
 :root {
-  font-family: 'DM Sans', 'Noto Sans JP', sans-serif;
+  font-family: 'Noto Sans JP', sans-serif;
   color: #232520;
   background: #f7f6f2;
   font-synthesis: none;

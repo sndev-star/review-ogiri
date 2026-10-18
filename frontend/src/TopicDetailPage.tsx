@@ -48,7 +48,7 @@ export function TopicDetailPage({ currentUser, authLoading, authError }: { curre
               <h1>{topic.name}</h1>
               {topic.tags.length > 0 && <div className="tag-list" aria-label="タグ">{topic.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
               <div className="detail-rating"><Rating value={topic.averageRating} count={topic.reviewCount} /></div>
-              <ReviewAction topicId={topic.id} topicName={topic.name} currentUser={currentUser} authLoading={authLoading} authError={authError} />
+              <ReviewAction topicId={topic.id} currentUser={currentUser} authLoading={authLoading} authError={authError} />
             </div>
           </section>
           <TopicReviews topicId={String(topic.id)} currentUser={currentUser} authLoading={authLoading} authError={authError} />

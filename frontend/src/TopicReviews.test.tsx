@@ -45,7 +45,7 @@ it('一覧の通信失敗から再取得でき、お題と投稿導線を表示�
   mockApi(() => ++attempts === 1 ? response(null, 500) : response({ items: [], page: 1, pageSize: 6, totalCount: 0 }))
   render(<App />)
   expect(await screen.findByRole('alert')).toHaveTextContent('レビューを読み込めませんでした。')
-  expect(screen.getByRole('link', { name: /二度寝.*レビューする/ })).toHaveAttribute('href', '/login')
+  expect(screen.getByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
   await userEvent.click(screen.getByRole('button', { name: '再読み込み' }))
   expect(await screen.findByText('まだレビューがありません。')).toBeInTheDocument()
 })

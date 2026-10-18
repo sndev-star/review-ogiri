@@ -71,7 +71,7 @@ function ReviewTopicSummary({ review, currentUser, authLoading, authError }: { r
         : topic === undefined ? <p className="field-help" role="status">お題の評価を読み込んでいます…</p>
           : topic === null ? <p className="field-help">お題が見つかりません。</p>
             : <Rating value={topic.averageRating} count={topic.reviewCount} />}
-      {topic !== null && <ReviewAction topicId={review.topicId} topicName={name} reviewId={review.id} currentUser={currentUser} authLoading={authLoading} authError={authError} />}
+      {topic !== null && <ReviewAction topicId={review.topicId} reviewId={review.id} currentUser={currentUser} authLoading={authLoading} authError={authError} />}
     </div>
   </section>
 }
