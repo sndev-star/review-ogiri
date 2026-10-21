@@ -27,9 +27,9 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
   }, [id])
   const created = (location.state as { created?: boolean } | null)?.created
   const updated = (location.state as { updated?: boolean } | null)?.updated
-  return <main className="page-shell review-shell">
-    <p className="eyebrow"><span className="eyebrow-line" /> REVIEW</p>
-    <h1 className="page-title">ユーザーレビュー</h1>
+  return <main className="page-shell review-shell review-detail-shell">
+    {/* 見た目はお題カードから始め、読み上げではページの役割を伝える。 */}
+    <h1 className="page-title visually-hidden">ユーザーレビュー</h1>
     {created && <p className="form-success" role="status">レビューを投稿しました。</p>}
     {updated && <p className="form-success" role="status">レビューを更新しました。</p>}
     {error ? <p className="status-message" role="alert">レビューを読み込めませんでした。<button onClick={() => window.location.reload()}>再読み込み</button></p>

@@ -284,6 +284,7 @@ h1, h2, h3, p { margin-top: 0; }
   .admin-topic-row .admin-topic-actions a { margin-left: 0; }
 }
 .review-shell { max-width: 850px; padding-top: 54px; }
+.review-shell.review-detail-shell { padding-top: 36px; }
 .review-shell > .page-title { margin: 0 0 30px; }
 .review-topic { display: flex; align-items: center; gap: 22px; margin-bottom: 28px; padding-bottom: 26px; border-bottom: 1px solid #dedbd4; }
 .review-topic img { width: 140px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: #e8e4dc; }
@@ -322,6 +323,7 @@ h1, h2, h3, p { margin-top: 0; }
 .review-form input:focus-visible, .review-form textarea:focus-visible { outline: 3px solid #dc6842; outline-offset: 2px; }
 .character-count { text-align: right; }
 .review-article { margin-top: 30px; padding: 30px; background: #fff; border: 1px solid #e8e3da; border-radius: 12px; }
+.review-article .helpful-vote { text-align: right; }
 .review-score { color: #c35c33; font-weight: 700; }
 .review-score span { letter-spacing: 2px; }
 .review-article h2 { margin: 15px 0; font-size: 25px; line-height: 1.5; overflow-wrap: anywhere; }
