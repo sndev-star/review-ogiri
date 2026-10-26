@@ -28,7 +28,8 @@
 - お題別のレビュー一覧API・画面（新着順・6件ずつ）とお題詳細の平均評価・件数
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト114件
+- Vitest・React Testing Libraryの画面テスト118件
+- 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。プロフィール編集・投稿レビュー一覧・アカウント設定へのリンクは未実装のため遷移しない状態
 
 画面遷移とページ番号の切り替えでは先頭へスクロールします。ブラウザーの「戻る・進む」では、同じアプリを開いている間の履歴ごとの位置を復元します。API・画像の読み込みで画面が伸びる場合も復元を再試行し、ユーザーが操作したら自動移動を止めます。
 
@@ -97,6 +98,7 @@ npm --prefix ./frontend run dev
 
 - お題一覧：http://localhost:5174/topics
 - ログイン：http://localhost:5174/login
+- マイページ：http://localhost:5174/mypage （ログイン必須）
 - 新規登録：http://localhost:5174/register
 - お題管理：http://localhost:5174/admin/topics （管理者のみ）
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）

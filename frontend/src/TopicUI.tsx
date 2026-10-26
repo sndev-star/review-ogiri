@@ -33,6 +33,7 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
         </Link>
         <nav aria-label="メインナビゲーション">
           <Link className="nav-link" to="/topics" aria-current={location.pathname.startsWith('/topics') ? 'page' : undefined}>お題一覧</Link>
+          {!authLoading && currentUser && <Link className="nav-link" to="/mypage" aria-current={location.pathname === '/mypage' ? 'page' : undefined}>マイページ</Link>}
           {!authLoading && currentUser?.isAdmin && <Link className="nav-link" to="/admin/topics" aria-current={location.pathname.startsWith('/admin/topics') ? 'page' : undefined}>管理画面</Link>}
           {!authLoading && (currentUser
             ? <span className="account-nav"><span className="account-name">{currentUser.displayName}</span>

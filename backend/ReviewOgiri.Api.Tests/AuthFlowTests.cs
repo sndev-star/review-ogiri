@@ -32,7 +32,7 @@ public class AuthFlowTests
         const string password = "test-long-password-123";
         var user = new ApplicationUser
         {
-            UserName = email, Email = email, DisplayName = "管理者テスト", EmailConfirmed = true
+            UserName = email, Email = email, DisplayName = "管理者テスト", Biography = "自己紹介\n2行目", EmailConfirmed = true
         };
         Assert.True((await users.CreateAsync(user, password)).Succeeded);
         try
@@ -41,6 +41,7 @@ public class AuthFlowTests
             using var client = app.CreateClient();
 
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/mypage")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await client.PostAsJsonAsync("/api/auth/login", new { email, password })).StatusCode);
 
@@ -53,6 +54,38 @@ public class AuthFlowTests
             var loggedIn = await login.Content.ReadFromJsonAsync<CurrentUserResponse>();
             Assert.NotNull(loggedIn);
             Assert.True(loggedIn.IsAdmin);
+
+            using var myPage = await client.GetAsync("/api/mypage");
+            Assert.Equal(HttpStatusCode.OK, myPage.StatusCode);
+            Assert.True(myPage.Headers.CacheControl?.NoStore);
+            var profile = await myPage.Content.ReadFromJsonAsync<MyPageResponse>();
+            Assert.NotNull(profile);
+            Assert.Equal(user.DisplayName, profile.DisplayName);
+            Assert.Equal(user.Biography, profile.Biography);
+            Assert.Equal(0, profile.ReviewCount);
+            var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+            var topics = new[] {
+                new Topic { Name = $"公開-{Guid.NewGuid():N}", ImageBlobName = "test", IsPublished = true },
+                new Topic { Name = $"非公開-{Guid.NewGuid():N}", ImageBlobName = "test", IsPublished = false },
+                new Topic { Name = $"削除-{Guid.NewGuid():N}", ImageBlobName = "test", IsPublished = true, DeletedAt = DateTimeOffset.UtcNow }
+            };
+            var reviews = topics.Select(topic => new Review {
+                Topic = topic, AuthorId = user.Id, Rating = 4, Title = "テスト", Body = "本文", CreatedAt = DateTimeOffset.UtcNow
+            }).ToArray();
+            try
+            {
+                db.Reviews.AddRange(reviews);
+                await db.SaveChangesAsync();
+                var counted = await client.GetFromJsonAsync<MyPageResponse>("/api/mypage");
+                Assert.Equal(1, counted?.ReviewCount);
+            }
+            finally
+            {
+                // テスト専用DBでこのテストが作成した行だけを片付ける。
+                db.Reviews.RemoveRange(reviews);
+                db.Topics.RemoveRange(topics);
+                await db.SaveChangesAsync();
+            }
 
             using var current = await client.GetAsync("/api/auth/me");
             Assert.Equal(HttpStatusCode.OK, current.StatusCode);
