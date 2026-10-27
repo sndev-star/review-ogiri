@@ -85,6 +85,7 @@ it('削除中は二重送信・画面遷移・ログアウトを防ぐ', async (
   await userEvent.dblClick(button)
   expect(button).toBeDisabled()
   await userEvent.click(screen.getByRole('link', { name: '重力を編集' }))
+  await userEvent.click(screen.getByRole('button', { name: admin.displayName }))
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
   expect(window.location.pathname).toBe('/admin/topics')
   expect(mock.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(1)

@@ -29,11 +29,14 @@ it('ログイン後に名前を表示し、ログアウトで未ログイン表�
   await userEvent.type(screen.getByLabelText('パスワード'), 'test-password')
   await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
 
-  expect(await screen.findByText('管理者')).toBeInTheDocument()
-  expect(window.location.pathname).toBe('/topics')
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/topics')
+    expect(screen.getByRole('button', { name: currentUser.displayName })).toBeInTheDocument()
+  })
   const loginCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login')
   expect(loginCall?.[1]?.headers).toMatchObject({ 'X-CSRF-TOKEN': 'test-token' })
 
+  await userEvent.click(screen.getByRole('button', { name: currentUser.displayName }))
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
   expect(await screen.findByRole('link', { name: 'ログイン' })).toBeInTheDocument()
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/csrf')).toHaveLength(2)

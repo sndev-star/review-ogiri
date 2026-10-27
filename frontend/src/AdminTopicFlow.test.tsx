@@ -190,6 +190,7 @@ it('編集内容がある場合、キャンセルとログアウトを拒否す�
     await userEvent.type(await screen.findByLabelText(/お題名/), '変更')
     await userEvent.click(screen.getByRole('link', { name: 'キャンセル' }))
     expect(window.location.pathname).toBe('/admin/topics/1/edit')
+    await userEvent.click(screen.getByRole('button', { name: admin.displayName }))
     await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
     expect(mock.mock.calls.some(([url]) => url === '/api/auth/logout')).toBe(false)
     expect(screen.getByLabelText(/お題名/)).toHaveValue('重力変更')

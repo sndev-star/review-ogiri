@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { CurrentUser } from './authApi'
 import type { TopicSummary } from './topicsApi'
 
@@ -33,11 +33,9 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
         </Link>
         <nav aria-label="メインナビゲーション">
           <Link className="nav-link" to="/topics" aria-current={location.pathname.startsWith('/topics') ? 'page' : undefined}>お題一覧</Link>
-          {!authLoading && currentUser && <Link className="nav-link" to="/mypage" aria-current={location.pathname === '/mypage' ? 'page' : undefined}>マイページ</Link>}
           {!authLoading && currentUser?.isAdmin && <Link className="nav-link" to="/admin/topics" aria-current={location.pathname.startsWith('/admin/topics') ? 'page' : undefined}>管理画面</Link>}
           {!authLoading && (currentUser
-            ? <span className="account-nav"><span className="account-name">{currentUser.displayName}</span>
-              <button type="button" onClick={handleLogout} disabled={signingOut}>{signingOut ? 'ログアウト中…' : 'ログアウト'}</button></span>
+            ? <AccountMenu key={`${currentUser.id}:${location.key}`} currentUser={currentUser} signingOut={signingOut} onLogout={handleLogout} />
             : <><Link className="nav-link" to="/login" aria-current={location.pathname === '/login' ? 'page' : undefined}>ログイン</Link>
               <Link className="nav-link" to="/register" aria-current={location.pathname === '/register' ? 'page' : undefined}>新規登録</Link></>)}
         </nav>
@@ -45,6 +43,49 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
       {logoutError && <p className="header-error" role="alert">ログアウトできませんでした。再度お試しください。</p>}
     </header>
   )
+}
+
+/** 通常のリンク・ボタンとしてTabで操作できる、ユーザー名からの開閉メニュー。 */
+function AccountMenu({ currentUser, signingOut, onLogout }: {
+  currentUser: CurrentUser; signingOut: boolean; onLogout: () => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
+  const location = useLocation()
+
+  useEffect(() => {
+    if (!open) return
+    function handleOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false)
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [open])
+
+  return <div className="account-nav" ref={container} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }}>
+    <button className="account-trigger" type="button" ref={trigger} aria-expanded={open} aria-controls={menuId}
+      onClick={() => setOpen(value => !value)}>
+      <span className="account-name">{currentUser.displayName}</span>
+      <svg className="account-chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" /></svg>
+    </button>
+    {open && <div className="account-dropdown" id={menuId}>
+      <Link to="/mypage" aria-current={location.pathname === '/mypage' ? 'page' : undefined}>マイページ</Link>
+      <button type="button" onClick={onLogout} disabled={signingOut}>{signingOut ? 'ログアウト中…' : 'ログアウト'}</button>
+    </div>}
+  </div>
 }
 
 /** 平均評価は数値を正確に示し、星は0.5刻みで視覚的に示す。 */

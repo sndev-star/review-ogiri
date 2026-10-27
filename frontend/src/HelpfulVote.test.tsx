@@ -143,6 +143,7 @@ it.each(['/reviews/42', '/topics/1'])('%sでログアウト後に以前の投票
   render(<App />)
   await userEvent.click(await screen.findByRole('button', { name: '参考になった（2票）' }))
   await screen.findByRole('button', { name: '参考になった（3票）' })
+  await userEvent.click(screen.getByRole('button', { name: member.displayName }))
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
   expect(await screen.findByRole('link', { name: /参考になった.*ログイン/ })).toHaveTextContent('3')
   expect(screen.queryByRole('button', { name: /参考になった/ })).not.toBeInTheDocument()
