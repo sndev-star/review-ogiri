@@ -4,14 +4,14 @@ import type { CurrentUser } from './authApi'
 
 type Profile = { displayName: string; biography: string | null; reviewCount: number }
 
-/** 本人専用の入口。未実装の遷移先は無効なリンクとして表示する。 */
+/** 本人専用の入口。投稿レビューと設定画面への入口を表示する。 */
 export function MyPage({ currentUser, authLoading, authError }: {
   currentUser: CurrentUser | null; authLoading: boolean; authError: boolean
 }) {
   if (authLoading) return <main className="page-shell review-shell"><p role="status">ログイン状態を確認しています…</p></main>
   if (authError) return <main className="page-shell review-shell"><p role="alert">ログイン状態を確認できませんでした。再読み込みしてお試しください。</p></main>
   if (!currentUser) return <Navigate to="/login" replace state={{ returnTo: '/mypage' }} />
-  return <MyPageContent key={currentUser.id} />
+  return <MyPageContent key={currentUser.id} userId={currentUser.id} />
 }
 
 function PendingLink({ children }: { children: React.ReactNode }) {
@@ -19,7 +19,7 @@ function PendingLink({ children }: { children: React.ReactNode }) {
   return <a className="mypage-link" role="link" aria-disabled="true">{children}</a>
 }
 
-function MyPageContent() {
+function MyPageContent({ userId }: { userId: string }) {
   const location = useLocation()
   const [profile, setProfile] = useState<Profile>()
   const [error, setError] = useState(false)
@@ -62,7 +62,7 @@ function MyPageContent() {
           <section className="mypage-section" aria-labelledby="my-reviews-heading">
             <h2 id="my-reviews-heading">投稿したレビュー <span className="mypage-count">{profile.reviewCount}件</span></h2>
             <p className="mypage-description">これまでに投稿したレビューを確認できます。</p>
-            <PendingLink>投稿したレビューを見る</PendingLink>
+            <Link className="mypage-link" to={`/users/${encodeURIComponent(userId)}`}>投稿したレビューを見る</Link>
           </section>
           <section className="mypage-section" aria-labelledby="account-heading">
             <h2 id="account-heading">アカウント</h2>

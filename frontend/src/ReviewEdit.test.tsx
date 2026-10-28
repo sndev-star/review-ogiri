@@ -5,7 +5,7 @@ import App from './App'
 import type { ReviewDetail } from './reviewsApi'
 
 const member = { id: 'member', email: 'member@example.test', displayName: 'ねぼすけ', isAdmin: false }
-const original: ReviewDetail = { id: 42, topicId: 1, topicName: '二度寝', imageUrl: '/api/topics/1/image', tags: ['朝'], authorName: 'ねぼすけ', rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null, helpfulCount: 0, hasVoted: false, canVote: false }
+const original: ReviewDetail = { id: 42, topicId: 1, topicName: '二度寝', imageUrl: '/api/topics/1/image', tags: ['朝'], authorId: 'member', authorName: 'ねぼすけ', rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', createdAt: '2026-10-06T00:00:00Z', updatedAt: null, helpfulCount: 0, hasVoted: false, canVote: false }
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
 
 function mockApi(options: { anonymous?: boolean; mine?: number; missing?: boolean; status?: number; put?: () => Promise<Response>; deletion?: () => Promise<Response> } = {}) {

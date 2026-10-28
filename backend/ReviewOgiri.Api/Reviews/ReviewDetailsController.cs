@@ -7,7 +7,7 @@ using ReviewOgiri.Api.Data;
 namespace ReviewOgiri.Api.Reviews;
 
 public sealed record ReviewDetailResponse(int Id, int TopicId, string TopicName, string ImageUrl,
-    string[] Tags, string AuthorName, int Rating, string Title, string Body,
+    string[] Tags, string? AuthorId, string AuthorName, int Rating, string Title, string Body,
     DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt, int HelpfulCount, bool HasVoted, bool CanVote);
 
 /// <summary>投稿後の閲覧と、自分の投稿の有無を確認する。</summary>
@@ -39,6 +39,7 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
         return Ok(new ReviewDetailResponse(review.Id, review.TopicId, review.Topic.Name,
             $"/api/topics/{review.TopicId}/image",
             review.Topic.TopicTags.Select(link => link.Tag.Name).OrderBy(name => name).ToArray(),
+            review.Author.DeletedAt is null ? review.AuthorId : null,
             review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー",
             review.Rating, review.Title, review.Body, review.CreatedAt, review.UpdatedAt,
             helpful.Count, helpful.HasVoted, voterId is not null && review.AuthorId != voterId));

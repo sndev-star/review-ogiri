@@ -104,7 +104,7 @@ function ReviewRow({ review, ...auth }: { review: ReviewSummary } & VoteAuth) {
   const long = review.body.length > 140 || review.body.split('\n').length > 3
   const bodyId = `review-body-${review.id}`
   return <article className="review-row" aria-labelledby={`review-title-${review.id}`}>
-    <div className="review-row-author"><strong>{review.authorName}</strong>
+    <div className="review-row-author"><strong>{review.authorId ? <Link to={`/users/${encodeURIComponent(review.authorId)}`}>{review.authorName}</Link> : review.authorName}</strong>
       <time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('ja-JP')}</time>
     </div>
     <div className="review-row-content">

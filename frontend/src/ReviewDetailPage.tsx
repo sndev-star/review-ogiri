@@ -39,7 +39,7 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
             <article className="review-article" aria-labelledby="review-heading">
               <p className="review-score" aria-label={`評価 ${review.rating}点 / 5点`}><span aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span> {review.rating.toFixed(1)}</p>
               <h2 id="review-heading">{review.title}</h2>
-              <p className="review-meta">{review.authorName} <span>投稿日：<time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('ja-JP')}</time></span></p>
+              <p className="review-meta">{review.authorId ? <Link to={`/users/${encodeURIComponent(review.authorId)}`}>{review.authorName}</Link> : review.authorName} <span>投稿日：<time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('ja-JP')}</time></span></p>
               <div className="review-body">{review.body}</div>
               <HelpfulVoteButton review={review} {...auth} />
             </article>

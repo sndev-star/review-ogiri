@@ -5,7 +5,7 @@ using ReviewOgiri.Api.Data;
 
 namespace ReviewOgiri.Api.Reviews;
 
-public sealed record ReviewSummaryResponse(int Id, string AuthorName, int Rating, string Title,
+public sealed record ReviewSummaryResponse(int Id, string? AuthorId, string AuthorName, int Rating, string Title,
     string Body, DateTimeOffset CreatedAt, int HelpfulCount, bool HasVoted, bool CanVote);
 public sealed record ReviewPageResponse(IReadOnlyList<ReviewSummaryResponse> Items,
     int Page, int PageSize, int TotalCount);
@@ -39,6 +39,7 @@ public sealed class ReviewListController(ReviewOgiriDbContext db, UserManager<Ap
         var items = await query.OrderByDescending(review => review.CreatedAt).ThenByDescending(review => review.Id)
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(review => new ReviewSummaryResponse(review.Id,
+                review.Author.DeletedAt == null ? review.AuthorId : null,
                 review.Author.DeletedAt == null ? review.Author.DisplayName : "退会済みユーザー",
                 review.Rating, review.Title, review.Body, review.CreatedAt,
                 db.ReviewHelpfulVotes.Count(vote => vote.ReviewId == review.Id),

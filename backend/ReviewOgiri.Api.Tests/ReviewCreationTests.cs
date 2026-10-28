@@ -160,6 +160,7 @@ public partial class ReviewCreationTests
         Assert.Equal(created.Body, detail.Body);
         Assert.Equal(session.TopicId, detail.TopicId);
         Assert.Equal("投稿テスト", detail.AuthorName);
+        Assert.Equal(session.AuthorId, detail.AuthorId);
         using var scope = session.App.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
         var author = await db.Users.SingleAsync(user => user.Id == session.AuthorId);
@@ -168,7 +169,7 @@ public partial class ReviewCreationTests
         using var response = await anonymous.GetAsync($"/api/reviews/{created.Id}");
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("退会済みユーザー", json.RootElement.GetProperty("authorName").GetString());
-        Assert.False(json.RootElement.TryGetProperty("authorId", out _));
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("authorId").ValueKind);
         Assert.False(json.RootElement.TryGetProperty("email", out _));
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/reviews/{int.MaxValue}")).StatusCode);
         var topic = await db.Topics.SingleAsync(topic => topic.Id == session.TopicId);
@@ -231,7 +232,8 @@ public partial class ReviewCreationTests
             Assert.Equal(7, detail.ReviewCount);
             Assert.Equal(reviews.Average(review => review.Rating), detail.AverageRating);
             var json = await anonymous.GetStringAsync(endpoint);
-            Assert.DoesNotContain("authorId", json);
+            Assert.Null(first.Items[0].AuthorId);
+            Assert.Equal(sessions[5].AuthorId, first.Items[1].AuthorId);
             Assert.DoesNotContain("email", json);
             Assert.Empty((await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint + "?page=3"))!.Items);
             Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync(endpoint + "?page=0")).StatusCode);

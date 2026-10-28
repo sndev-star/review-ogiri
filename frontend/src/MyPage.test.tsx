@@ -11,7 +11,7 @@ function response(body: unknown, status = 200) {
 beforeEach(() => window.history.replaceState({}, '', '/mypage'))
 afterEach(() => vi.unstubAllGlobals())
 
-it('本人のプロフィールと投稿件数を表示し、未実装リンクでは遷移しない', async () => {
+it('本人のプロフィールと投稿件数・公開プロフィールへのリンクを表示する', async () => {
   vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(response(url === '/api/auth/me' ? user : profile))))
   render(<App />)
   expect(await screen.findByText('12件')).toBeInTheDocument()
@@ -19,7 +19,8 @@ it('本人のプロフィールと投稿件数を表示し、未実装リンク�
   expect(screen.getByText('自己紹介：')).toBeInTheDocument()
   expect(screen.getByText(/こんにちは/)).toHaveTextContent('よろしくお願いします')
   expect(screen.getByRole('link', { name: 'プロフィール編集' })).toHaveAttribute('href', '/mypage/profile/edit')
-  for (const name of ['投稿したレビューを見る', 'アカウント設定']) {
+  expect(screen.getByRole('link', { name: '投稿したレビューを見る' })).toHaveAttribute('href', '/users/self')
+  for (const name of ['アカウント設定']) {
     const link = screen.getByRole('link', { name })
     expect(link).toHaveAttribute('aria-disabled', 'true')
     expect(link).not.toHaveAttribute('href')

@@ -6,10 +6,10 @@ export type HelpfulVote = { helpfulCount: number; hasVoted: boolean }
 export type HelpfulReview = HelpfulVote & { canVote: boolean }
 export type ReviewDetail = ReviewInput & HelpfulReview & {
   id: number; topicId: number; topicName: string; imageUrl: string; tags: string[]
-  authorName: string; createdAt: string; updatedAt: string | null
+  authorId: string | null; authorName: string; createdAt: string; updatedAt: string | null
 }
 
-export type ReviewSummary = ReviewInput & HelpfulReview & { id: number; authorName: string; createdAt: string }
+export type ReviewSummary = ReviewInput & HelpfulReview & { id: number; authorId: string | null; authorName: string; createdAt: string }
 export type ReviewPage = { items: ReviewSummary[]; page: number; pageSize: number; totalCount: number }
 
 /** 公開中のお題のレビューを新着順・6件ずつ取得する。 */
