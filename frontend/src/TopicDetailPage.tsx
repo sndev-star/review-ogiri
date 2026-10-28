@@ -81,7 +81,7 @@ function ReviewList({ topicId, page, ...auth }: { topicId: string; page: number 
 
   return <section className="reviews-section" aria-labelledby="reviews-heading">
     <div className="section-heading">
-      <div><p className="eyebrow">THE REVIEWS</p><h2 id="reviews-heading">このお題のレビュー{result && `（${result.totalCount}件）`}</h2></div>
+      <div><p className="eyebrow"><span className="eyebrow-line" aria-hidden="true" /> REVIEWS</p><h2 id="reviews-heading">このお題のレビュー{result && `（${result.totalCount}件）`}</h2></div>
       <span>新着順</span>
     </div>
     {error ? <p className="status-message" role="alert">レビューを読み込めませんでした。<button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>再読み込み</button></p>

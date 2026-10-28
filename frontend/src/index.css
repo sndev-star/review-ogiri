@@ -82,7 +82,7 @@ h1, h2, h3, p { margin-top: 0; }
 .empty-list h2, .not-found h1 { margin: 15px 0 10px; color: #252721; font-size: 23px; }
 
 .detail-shell { padding-top: 62px; }
-.detail-hero { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: clamp(32px, 4vw, 56px); padding-bottom: 76px; margin: 0 auto; border-bottom: 1px solid #dedbd4; }
+.detail-hero { max-width: 890px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: clamp(32px, 4vw, 56px); padding-bottom: 76px; margin: 0 auto; border-bottom: 1px solid #dedbd4; }
 .detail-image { box-shadow: 0 20px 50px rgba(39, 33, 20, .08); }
 .detail-info { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .detail-info h1 { margin: 0; overflow-wrap: anywhere; }
@@ -97,7 +97,7 @@ h1, h2, h3, p { margin-top: 0; }
 .primary-button:disabled { opacity: .65; cursor: not-allowed; }
 .primary-button:hover { background: #c95633; }
 .primary-button span { font-size: 22px; font-weight: 400; }
-.detail-info .primary-button { width: fit-content; max-width: 100%; min-height: 44px; padding: 10px 18px; justify-content: center; font-size: 13px; }
+.detail-info .primary-button { align-self: flex-end; width: fit-content; max-width: 100%; min-height: 44px; padding: 10px 18px; justify-content: center; font-size: 13px; }
 .coming-soon { margin: 11px 0 0; color: #8a8c83; font-size: 11px; text-align: center; }
 .reviews-section { max-width: 890px; padding: 75px 0 28px; margin: auto; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 15px; border-bottom: 2px solid #272a24; padding-bottom: 21px; }
@@ -119,6 +119,7 @@ h1, h2, h3, p { margin-top: 0; }
 .review-row-body.is-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .review-expand { padding: 5px 0; border: 0; background: none; color: #65675f; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .helpful-vote { margin-top: 20px; }
+.review-row .helpful-vote { text-align: right; }
 .helpful-button, .helpful-count { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 .helpful-icon { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
 .helpful-number { font-variant-numeric: tabular-nums; }
