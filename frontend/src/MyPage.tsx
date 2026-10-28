@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import type { CurrentUser } from './authApi'
 
 type Profile = { displayName: string; biography: string | null; reviewCount: number }
@@ -20,6 +20,7 @@ function PendingLink({ children }: { children: React.ReactNode }) {
 }
 
 function MyPageContent() {
+  const location = useLocation()
   const [profile, setProfile] = useState<Profile>()
   const [error, setError] = useState(false)
   const [unauthorized, setUnauthorized] = useState(false)
@@ -44,6 +45,7 @@ function MyPageContent() {
   if (unauthorized) return <Navigate to="/login" replace state={{ returnTo: '/mypage', reauthenticate: true }} />
   return <main className="page-shell review-shell mypage-shell">
     <h1 className="page-title">マイページ</h1>
+    {(location.state as { profileUpdated?: boolean } | null)?.profileUpdated && <p className="form-success" role="status">プロフィールを更新しました。</p>}
     {error ? <p className="status-message" role="alert">マイページを読み込めませんでした。<button onClick={() => { setError(false); setAttempt(value => value + 1) }}>再読み込み</button></p>
       : !profile ? <p className="status-message" role="status">マイページを読み込んでいます…</p>
         : <>
@@ -55,7 +57,7 @@ function MyPageContent() {
               <dt>自己紹介：</dt>
               <dd className="mypage-biography">{profile.biography?.trim() ? profile.biography : '入力されていません'}</dd>
             </dl>
-            <PendingLink>プロフィール編集</PendingLink>
+            <Link className="mypage-link" to="/mypage/profile/edit">プロフィール編集</Link>
           </section>
           <section className="mypage-section" aria-labelledby="my-reviews-heading">
             <h2 id="my-reviews-heading">投稿したレビュー <span className="mypage-count">{profile.reviewCount}件</span></h2>

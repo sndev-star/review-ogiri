@@ -15,6 +15,7 @@ import { ConfirmEmailPage, VerifyEmailPage } from './EmailConfirmationPages'
 import { PageScroll } from './PageScroll'
 import { AdminTopicEditPage } from './AdminTopicEditPage'
 import { MyPage } from './MyPage'
+import { ProfileEditPage } from './ProfileEditPage'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -62,6 +63,8 @@ function AppContent() {
         <Route path="/" element={<Navigate to="/topics" replace />} />
         <Route path="/topics" element={<TopicListPage />} />
         <Route path="/mypage" element={<MyPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
+        <Route path="/mypage/profile/edit" element={<ProfileEditPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange}
+          onProfileSaved={displayName => setCurrentUser(user => user ? { ...user, displayName } : null)} />} />
         <Route path="/topics/:id" element={<TopicDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
         <Route path="/topics/:id/reviews/new" element={<ReviewPostPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange} />} />
         <Route path="/reviews/:id" element={<ReviewDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />

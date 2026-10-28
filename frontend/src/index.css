@@ -302,6 +302,8 @@ h1, h2, h3, p { margin-top: 0; }
 .mypage-description { color: #65675f; font-size: 14px; line-height: 1.8; }
 .mypage-count { display: inline-block; margin-left: 12px; color: #b45639; font-size: 18px; }
 .mypage-link { display: inline-flex; align-self: flex-end; max-width: 100%; min-height: 44px; align-items: center; justify-content: center; padding: 10px 20px; border: 1px solid #ddd7ce; border-radius: 6px; color: #74766e; font-size: 14px; font-weight: 700; cursor: default; }
+.mypage-link[href] { color: #bf5635; cursor: pointer; }
+.mypage-link[href]:hover { border-color: #bf5635; }
 @media (max-width: 760px) {
   .mypage-section { padding: 22px 18px; }
   .mypage-profile { gap: 12px 8px; }

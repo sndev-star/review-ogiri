@@ -22,6 +22,93 @@ public class AdminUsersCollection;
 [Collection("AdminUsers")]
 public class AuthFlowTests
 {
+    [Fact(DisplayName = "プロフィール編集は本人の公開情報だけを更新し、入力・認証・CSRFを検証する")]
+    public async Task Profile_UpdatesOnlyAuthenticatedUsersPublicFields()
+    {
+        await using var app = CreateApp();
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var email = $"profile-{Guid.NewGuid():N}@example.test";
+        var otherEmail = $"other-{Guid.NewGuid():N}@example.test";
+        const string password = "profile-test-password-123";
+        var user = new ApplicationUser { UserName = email, Email = email, DisplayName = "編集前", Biography = "元の紹介", EmailConfirmed = true };
+        var other = new ApplicationUser { UserName = otherEmail, Email = otherEmail, DisplayName = "他のユーザー", EmailConfirmed = true };
+        Assert.True((await users.CreateAsync(user, password)).Succeeded);
+        try
+        {
+            Assert.True((await users.CreateAsync(other, password)).Succeeded);
+            using var client = app.CreateClient();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/mypage/profile")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PutProfileAsync(client, new { displayName = "変更" })).StatusCode);
+            (await PostLoginAsync(client, email, password)).EnsureSuccessStatusCode();
+            var initial = await client.GetFromJsonAsync<ProfileResponse>("/api/mypage/profile");
+            Assert.Equal("編集前", initial?.DisplayName);
+            Assert.Equal("元の紹介", initial?.Biography);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync("/api/mypage/profile", new { displayName = "変更" })).StatusCode);
+
+            foreach (var invalid in new[] {
+                new { displayName = "   ", biography = "" },
+                new { displayName = new string('名', 31), biography = "" },
+                new { displayName = "名前", biography = new string('文', 301) }
+            })
+                Assert.Equal(HttpStatusCode.BadRequest, (await PutProfileAsync(client, invalid)).StatusCode);
+
+            // 入力に他人のID・認証情報・権限が含まれても公開情報以外を更新しない。
+            using var saved = await PutProfileAsync(client, new {
+                displayName = " 変更後 ", biography = "1行目\n2行目", userId = other.Id,
+                email = "injected@example.test", isAdmin = true, password = "injected-password"
+            });
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            var updated = await saved.Content.ReadFromJsonAsync<ProfileResponse>();
+            Assert.Equal("変更後", updated?.DisplayName);
+            Assert.Equal("1行目\n2行目", updated?.Biography);
+            var current = await client.GetFromJsonAsync<CurrentUserResponse>("/api/auth/me");
+            Assert.Equal(email, current?.Email);
+            Assert.False(current?.IsAdmin);
+            var myPage = await client.GetFromJsonAsync<MyPageResponse>("/api/mypage");
+            Assert.Equal("変更後", myPage?.DisplayName);
+            Assert.Equal("1行目\n2行目", myPage?.Biography);
+
+            Assert.Equal(HttpStatusCode.OK, (await PutProfileAsync(client, new { displayName = new string('名', 30), biography = new string('文', 300) })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await PutProfileAsync(client, new { displayName = "紹介なし", biography = "" })).StatusCode);
+            Assert.Null((await client.GetFromJsonAsync<ProfileResponse>("/api/mypage/profile"))?.Biography);
+            using var checkScope = app.Services.CreateScope();
+            var checkUsers = checkScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var unchanged = await checkUsers.FindByIdAsync(other.Id);
+            Assert.Equal("他のユーザー", unchanged?.DisplayName);
+            var stored = await checkUsers.FindByIdAsync(user.Id);
+            Assert.NotNull(stored);
+            Assert.Equal(email, stored.UserName);
+            Assert.True(await checkUsers.CheckPasswordAsync(stored, password));
+            stored.DeletedAt = DateTimeOffset.UtcNow;
+            Assert.True((await checkUsers.UpdateAsync(stored)).Succeeded);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/mypage/profile")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PutProfileAsync(client, new { displayName = "退会後" })).StatusCode);
+        }
+        finally
+        {
+            // CreateAppで専用DBを検証済み。このテストが作ったユーザーだけを削除する。
+            using var cleanup = app.Services.CreateScope();
+            var cleanupUsers = cleanup.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            foreach (var id in new[] { user.Id, other.Id })
+            {
+                var created = await cleanupUsers.FindByIdAsync(id);
+                if (created is not null) Assert.True((await cleanupUsers.DeleteAsync(created)).Succeeded);
+            }
+        }
+    }
+
+    private static async Task<HttpResponseMessage> PutProfileAsync(HttpClient client, object input)
+    {
+        using var csrf = await client.GetAsync("/api/auth/csrf");
+        csrf.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await csrf.Content.ReadAsStringAsync());
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/api/mypage/profile") { Content = JsonContent.Create(input) };
+        request.Headers.Add("X-CSRF-TOKEN", body.RootElement.GetProperty("token").GetString());
+        return await client.SendAsync(request);
+    }
+
     [Fact(DisplayName = "ログインは確認済み管理者を認証し、トークンなしの更新と未確認ユーザーを拒否する")]
     public async Task LoginAndLogout_RespectCookieAndCsrfBoundary()
     {

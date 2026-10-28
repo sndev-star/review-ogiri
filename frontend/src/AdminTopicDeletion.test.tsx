@@ -44,7 +44,7 @@ it('管理一覧で非公開のお題を削除し、トークンと版を送り�
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   render(<App />)
   await userEvent.click(await screen.findByRole('button', { name: '「重力」を削除' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('お題を削除しました')
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('お題を削除しました'))
   await waitFor(() => expect(screen.queryByRole('heading', { name: '重力' })).not.toBeInTheDocument())
   const options = mock.mock.calls.find(([, options]) => options?.method === 'DELETE')?.[1]
   expect(options?.headers).toMatchObject({ 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'token' })

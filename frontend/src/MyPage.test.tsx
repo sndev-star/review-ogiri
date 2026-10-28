@@ -18,7 +18,8 @@ it('本人のプロフィールと投稿件数を表示し、未実装リンク�
   expect(screen.getByText('ユーザー名：')).toBeInTheDocument()
   expect(screen.getByText('自己紹介：')).toBeInTheDocument()
   expect(screen.getByText(/こんにちは/)).toHaveTextContent('よろしくお願いします')
-  for (const name of ['プロフィール編集', '投稿したレビューを見る', 'アカウント設定']) {
+  expect(screen.getByRole('link', { name: 'プロフィール編集' })).toHaveAttribute('href', '/mypage/profile/edit')
+  for (const name of ['投稿したレビューを見る', 'アカウント設定']) {
     const link = screen.getByRole('link', { name })
     expect(link).toHaveAttribute('aria-disabled', 'true')
     expect(link).not.toHaveAttribute('href')

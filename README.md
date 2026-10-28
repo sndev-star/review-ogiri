@@ -28,8 +28,9 @@
 - お題別のレビュー一覧API・画面（新着順・6件ずつ）とお題詳細の平均評価・件数
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト121件
-- 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。プロフィール編集・投稿レビュー一覧・アカウント設定へのリンクは未実装のため遷移しない状態
+- Vitest・React Testing Libraryの画面テスト128件
+- 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。投稿レビュー一覧・アカウント設定へのリンクは未実装のため遷移しない状態
+- プロフィール編集画面・取得／保存API（ユーザー名・自己紹介の検証、入力中の離脱確認、保存後のマイページ・ヘッダーへの反映）
 
 ログイン中のヘッダーではユーザー名と下向きの矢印を表示し、クリックすると「マイページ」「ログアウト」が開きます。もう一度クリックするか、メニューの外のクリック・Escキー・Tabキーで外へ移動すると閉じます。画面遷移とユーザーの切り替えでも閉じます。
 
@@ -101,6 +102,7 @@ npm --prefix ./frontend run dev
 - お題一覧：http://localhost:5174/topics
 - ログイン：http://localhost:5174/login
 - マイページ：http://localhost:5174/mypage （ログイン必須）
+- プロフィール編集：http://localhost:5174/mypage/profile/edit （ログイン必須）
 - 新規登録：http://localhost:5174/register
 - お題管理：http://localhost:5174/admin/topics （管理者のみ）
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
