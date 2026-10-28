@@ -5,20 +5,21 @@ import { getMyReviewId } from './reviewsApi'
 
 type Props = {
   topicId: number
+  reviewId?: number
   currentUser: CurrentUser | null
   authLoading: boolean
   authError: boolean
 }
 
 /** Cookieの本人の投稿有無で表示を切り替え、ログアウトやお題変更時に以前の判定を残さない。 */
-export function ReviewAction({ topicId, currentUser, authLoading, authError }: Props) {
+export function ReviewAction({ topicId, reviewId, currentUser, authLoading, authError }: Props) {
   if (authLoading || authError) return <button className="primary-button" disabled>{authLoading ? 'ログイン状態を確認中…' : 'ログイン状態を確認できませんでした'}</button>
   const postPath = `/topics/${topicId}/reviews/new`
   if (!currentUser) return <Link className="primary-button" to="/login" state={{ returnTo: postPath }}>レビューを投稿する</Link>
-  return <MemberReviewAction key={`${topicId}:${currentUser.id}`} topicId={topicId} postPath={postPath} />
+  return <MemberReviewAction key={`${topicId}:${currentUser.id}:${reviewId ?? ''}`} topicId={topicId} postPath={postPath} reviewId={reviewId} />
 }
 
-function MemberReviewAction({ topicId, postPath }: { topicId: number; postPath: string }) {
+function MemberReviewAction({ topicId, postPath, reviewId }: { topicId: number; postPath: string; reviewId?: number }) {
   const [mine, setMine] = useState<number | null>()
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -31,5 +32,7 @@ function MemberReviewAction({ topicId, postPath }: { topicId: number; postPath: 
   }, [topicId, attempt])
   if (error) return <div role="alert"><p className="field-help">投稿状況を確認できませんでした。</p><button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>再確認</button></div>
   if (mine === undefined) return <button className="primary-button" disabled>投稿状況を確認中…</button>
+  // レビュー詳細の編集は表示中の本人の投稿だけに限定し、他人のレビューと操作対象を混同させない。
+  if (reviewId !== undefined && mine !== null && mine !== reviewId) return null
   return <Link className="primary-button" to={mine === null ? postPath : `/reviews/${mine}/edit`}>{mine === null ? 'レビューを投稿する' : 'レビューを編集する'}</Link>
 }

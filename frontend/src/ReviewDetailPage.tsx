@@ -74,7 +74,7 @@ function ReviewTopicSummary({ review, currentUser, authLoading, authError }: { r
               : topic === null ? <p className="field-help">お題が見つかりません。</p>
                 : <Rating value={topic.averageRating} count={topic.reviewCount} />}
         </div>
-        {topic !== null && <div className="review-topic-summary-action"><ReviewAction topicId={review.topicId} currentUser={currentUser} authLoading={authLoading} authError={authError} /></div>}
+        {topic !== null && <div className="review-topic-summary-action"><ReviewAction topicId={review.topicId} reviewId={review.id} currentUser={currentUser} authLoading={authLoading} authError={authError} /></div>}
       </div>
     </div>
   </section>

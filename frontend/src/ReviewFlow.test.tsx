@@ -230,14 +230,15 @@ it('お題詳細では未投稿なら投稿ボタンから新規フォームへ�
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
-it('他人のレビュー詳細でも、自分が同じお題に投稿済みなら自分の編集ボタンを表示する', async () => {
+it('他人のレビュー詳細で自分も投稿済みなら投稿・編集ボタンを表示しない', async () => {
   window.history.replaceState({}, '', '/reviews/42')
   mockApi({ mine: 77 })
   render(<App />)
   const card = await screen.findByRole('region', { name: 'お題情報' })
   await within(card).findByLabelText('評価はまだありません、0件のレビュー')
-  expect(await within(card).findByRole('link', { name: 'レビューを編集する' })).toHaveAttribute('href', '/reviews/77/edit')
-  expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+  await waitFor(() => expect(within(card).queryByRole('button')).not.toBeInTheDocument())
+  expect(within(card).queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
+  expect(within(card).queryByRole('link', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
   expect(window.location.pathname).toBe('/reviews/42')
 })
 
@@ -248,6 +249,30 @@ it('自分のレビュー詳細では編集ボタンから自分の編集画面�
   await userEvent.click(await screen.findByRole('link', { name: 'レビューを編集する' }))
   expect(await screen.findByLabelText(/レビュータイトル/)).toHaveValue(detail.title)
   expect(window.location.pathname).toBe('/reviews/77/edit')
+})
+
+it('他人のレビューで投稿済みのボタンを隠しても、お題詳細では自分の編集ボタンを表示する', async () => {
+  window.history.replaceState({}, '', '/reviews/42')
+  mockApi({ mine: 77 })
+  render(<App />)
+  const card = await screen.findByRole('region', { name: 'お題情報' })
+  await waitFor(() => expect(within(card).queryByRole('button')).not.toBeInTheDocument())
+  expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
+  await userEvent.click(within(card).getByRole('link', { name: '二度寝' }))
+  expect(await screen.findByRole('link', { name: 'レビューを編集する' })).toHaveAttribute('href', '/reviews/77/edit')
+})
+
+it('他人のレビューでボタン非表示の状態からログアウトすると未ログインの投稿導線を表示する', async () => {
+  window.history.replaceState({}, '', '/reviews/42')
+  mockApi({ mine: 77 })
+  render(<App />)
+  const card = await screen.findByRole('region', { name: 'お題情報' })
+  await waitFor(() => expect(within(card).queryByRole('button')).not.toBeInTheDocument())
+  expect(screen.queryByRole('link', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: member.displayName }))
+  await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
+  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
+  expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
 it('本人の投稿確認に失敗したときは投稿リンクを表示せず、再確認で編集表示にする', async () => {
