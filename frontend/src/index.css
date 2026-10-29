@@ -68,6 +68,7 @@ h1, h2, h3, p { margin-top: 0; }
 .rating-number { font-size: 12px; font-weight: 800; }
 .rating-divider { height: 11px; border-left: 1px solid #d9d8d2; }
 .review-count { color: #898b84; }
+.topic-card .review-count { font-size: 12px; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 55px; }
 .page-numbers { display: flex; gap: 7px; }
 .page-link { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; border-radius: 7px; color: #55574f; font-size: 12px; font-weight: 700; }
@@ -243,11 +244,8 @@ h1, h2, h3, p { margin-top: 0; }
   .brand-mark { width: 31px; height: 31px; font-size: 21px; }
   .page-shell { padding: 0 22px 72px; }
   .list-intro { padding: 54px 0 40px; }
-  .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .topic-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .topic-card-body { padding: 16px 13px; }
-  .topic-card h2 { font-size: 16px; }
-  .topic-card .review-count { flex-basis: 100%; }
-  .topic-card .rating-divider { display: none; }
   .detail-shell { padding-top: 34px; }
   .detail-hero { grid-template-columns: 1fr; gap: 23px; padding-bottom: 52px; }
   .coming-soon { margin-top: -16px; }
@@ -272,10 +270,11 @@ h1, h2, h3, p { margin-top: 0; }
   .topic-grid { gap: 10px; padding-top: 16px; }
   .topic-card-body { padding: 13px 10px 15px; }
   .card-label { font-size: 8px; }
-  .topic-card h2 { font-size: 14px; }
   .rating { column-gap: 5px; }
   .stars { font-size: 12px; }
   .review-count { font-size: 10px; }
+  .topic-card .card-label { font-size: 10px; }
+  .topic-card .stars { font-size: 15px; }
   .pagination { gap: 10px; }
   .page-numbers { display: none; }
   .page-position { display: inline; }
