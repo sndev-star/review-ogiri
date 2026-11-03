@@ -12,6 +12,26 @@ function response(body: unknown, status = 200): Response {
 beforeEach(() => window.history.replaceState({}, '', '/login'))
 afterEach(() => vi.unstubAllGlobals())
 
+it('目のアイコンをクリック・キーボードで切り替えても入力値を維持し、ログインを送信しない', async () => {
+  const fetchMock = vi.fn(async () => response(null, 401))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<App />)
+  const show = await screen.findByRole('button', { name: 'パスワードを表示' })
+  await waitFor(() => expect(show).toBeEnabled())
+  const password = screen.getByLabelText('パスワード')
+  expect(password).toHaveAttribute('type', 'password')
+  expect(show).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.type(password, 'sample-password')
+  await userEvent.click(show)
+  expect(password).toHaveAttribute('type', 'text')
+  expect(password).toHaveValue('sample-password')
+  expect(screen.getByRole('button', { name: 'パスワードを隠す' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.keyboard('{Enter}')
+  expect(password).toHaveAttribute('type', 'password')
+  expect(password).toHaveValue('sample-password')
+  expect(fetchMock.mock.calls).toHaveLength(1)
+})
+
 it('ログイン後に名前を表示し、ログアウトで未ログイン表示へ戻る', async () => {
   const fetchMock = vi.fn((url: string, options?: RequestInit) => {
     if (url === '/api/auth/me') return Promise.resolve(response(null, 401))

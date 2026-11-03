@@ -18,6 +18,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
   const returnTo = typeof requested === 'string' && /^(?:\/mypage(?:\/profile\/edit)?|\/topics\/[1-9]\d*(?:\?page=[1-9]\d*|\/reviews\/new)?|\/reviews\/[1-9]\d*(?:\/edit)?|\/admin\/topics(?:\/new|\/[1-9]\d*\/edit)?)$/.test(requested) ? requested : '/topics'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [unconfirmed, setUnconfirmed] = useState(false)
@@ -63,8 +64,14 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
           <input id="login-email" type="email" autoComplete="username" required maxLength={254}
             value={email} onChange={event => setEmail(event.target.value)} disabled={submitting || authLoading} />
           <label htmlFor="login-password">パスワード</label>
-          <input id="login-password" type="password" autoComplete="current-password" required
-            value={password} onChange={event => setPassword(event.target.value)} disabled={submitting || authLoading} />
+          <div className="password-input">
+            <input id="login-password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required
+              value={password} onChange={event => setPassword(event.target.value)} disabled={submitting || authLoading} />
+            <button type="button" aria-label={passwordVisible ? 'パスワードを隠す' : 'パスワードを表示'}
+              aria-pressed={passwordVisible} disabled={submitting || authLoading} onClick={() => setPasswordVisible(value => !value)}>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" />{passwordVisible && <path d="m3 3 18 18" stroke="currentColor" strokeWidth="1.6" />}</svg>
+            </button>
+          </div>
           <button className="auth-submit" type="submit" disabled={submitting || authLoading}>
             {submitting ? 'ログイン中…' : 'ログインする'}
           </button>
