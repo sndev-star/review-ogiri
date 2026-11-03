@@ -4,7 +4,7 @@ using ReviewOgiri.Api.Data;
 namespace ReviewOgiri.Api.Reviews;
 
 public sealed record HelpfulVoteResponse(int HelpfulCount, bool HasVoted);
-public enum HelpfulVoteStatus { Success, NotFound, Forbidden }
+public enum HelpfulVoteStatus { Success, NotFound, Forbidden, Unauthorized }
 public sealed record HelpfulVoteResult(HelpfulVoteStatus Status, HelpfulVoteResponse? Vote = null);
 
 /// <summary>公開レビューへの投票・取消を、同じ操作の再送でも結果が変わらない形で保存する。</summary>
@@ -25,6 +25,11 @@ public sealed class ReviewHelpfulVoteService(ReviewOgiriDbContext db)
 
         // ロック順はお題→レビューに統一する。非公開化・削除が先に完了した場合は保存しない。
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // 退会処理と直列化し、削除済みユーザーの票が後から保存されることを防ぐ。
+        var voter = await db.Users.FromSqlInterpolated(
+            $"SELECT * FROM \"AspNetUsers\" WHERE \"Id\" = {voterId} FOR SHARE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (voter is null || voter.DeletedAt is not null || !voter.EmailConfirmed) return new(HelpfulVoteStatus.Unauthorized);
         var topic = await db.Topics.FromSqlInterpolated(
             $"SELECT * FROM \"Topics\" WHERE \"Id\" = {topicId.Value} AND \"DeletedAt\" IS NULL AND \"IsPublished\" = TRUE FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);

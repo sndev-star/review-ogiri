@@ -23,6 +23,6 @@ public class Review
 
     public Topic Topic { get; set; } = null!;
 
-    // 退会後もこの参照を維持する。退会時の個人情報削除は別途実装する。
+    // 退会後も匿名化されたユーザー行への参照を維持し、レビューを残す。
     public ApplicationUser Author { get; set; } = null!;
 }

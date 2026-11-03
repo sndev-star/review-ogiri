@@ -9,6 +9,6 @@ public class ApplicationUser : IdentityUser
 
     public string? Biography { get; set; }
 
-    // 退会状態を記録するための列。退会時の削除処理は今後実装する。
+    // 退会時は識別子を残し、認証情報・個人情報を匿名化して再ログインを防ぐ。
     public DateTimeOffset? DeletedAt { get; set; }
 }

@@ -38,6 +38,7 @@ public sealed class ReviewHelpfulVotesController(ReviewHelpfulVoteService votes,
         return result.Status switch {
             HelpfulVoteStatus.Success => Ok(result.Vote),
             HelpfulVoteStatus.NotFound => NotFound(),
+            HelpfulVoteStatus.Unauthorized => Unauthorized(),
             _ => StatusCode(StatusCodes.Status403Forbidden, new { message = "自分のレビューには投票できません。" })
         };
     }

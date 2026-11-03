@@ -20,7 +20,7 @@ namespace ReviewOgiri.Api.Tests;
 public class AdminUsersCollection;
 
 [Collection("AdminUsers")]
-public class AuthFlowTests
+public partial class AuthFlowTests
 {
     [Fact(DisplayName = "プロフィール編集は本人の公開情報だけを更新し、入力・認証・CSRFを検証する")]
     public async Task Profile_UpdatesOnlyAuthenticatedUsersPublicFields()

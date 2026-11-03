@@ -14,11 +14,6 @@ export function MyPage({ currentUser, authLoading, authError }: {
   return <MyPageContent key={currentUser.id} userId={currentUser.id} />
 }
 
-function PendingLink({ children }: { children: React.ReactNode }) {
-  // hrefを付けず、クリックやキーボード操作でも未実装ページへ移動させない。
-  return <a className="mypage-link" role="link" aria-disabled="true">{children}</a>
-}
-
 function MyPageContent({ userId }: { userId: string }) {
   const location = useLocation()
   const [profile, setProfile] = useState<Profile>()
@@ -67,7 +62,7 @@ function MyPageContent({ userId }: { userId: string }) {
           <section className="mypage-section" aria-labelledby="account-heading">
             <h2 id="account-heading">アカウント</h2>
             <p className="mypage-description">メールアドレス・パスワードなどを管理します。</p>
-            <PendingLink>アカウント設定</PendingLink>
+            <Link className="mypage-link" to="/mypage/account">アカウント設定</Link>
           </section>
         </>}
   </main>

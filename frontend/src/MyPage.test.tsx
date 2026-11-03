@@ -20,13 +20,7 @@ it('本人のプロフィールと投稿件数・公開プロフィールへの�
   expect(screen.getByText(/こんにちは/)).toHaveTextContent('よろしくお願いします')
   expect(screen.getByRole('link', { name: 'プロフィール編集' })).toHaveAttribute('href', '/mypage/profile/edit')
   expect(screen.getByRole('link', { name: '投稿したレビューを見る' })).toHaveAttribute('href', '/users/self')
-  for (const name of ['アカウント設定']) {
-    const link = screen.getByRole('link', { name })
-    expect(link).toHaveAttribute('aria-disabled', 'true')
-    expect(link).not.toHaveAttribute('href')
-    await userEvent.click(link)
-    expect(window.location.pathname).toBe('/mypage')
-  }
+  expect(screen.getByRole('link', { name: 'アカウント設定' })).toHaveAttribute('href', '/mypage/account')
 })
 
 it('未ログインはログイン画面へ移り、ログイン後はマイページへ戻る', async () => {

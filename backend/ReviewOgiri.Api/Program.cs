@@ -33,10 +33,16 @@ builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ConfirmationCooldown>();
 builder.Services.AddScoped<RegistrationService>();
+builder.Services.AddScoped<AccountService>();
+// 退会・パスワード変更前の他端末のCookieを、次のアクセスで無効にする。
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 // 登録・確認の大量リクエストをIP単位で抑える。プロキシを導入する際は転送元の設定を見直す。
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("account", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("registration", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));

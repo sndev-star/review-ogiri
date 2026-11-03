@@ -17,6 +17,7 @@ import { AdminTopicEditPage } from './AdminTopicEditPage'
 import { MyPage } from './MyPage'
 import { PublicProfilePage } from './PublicProfilePage'
 import { ProfileEditPage } from './ProfileEditPage'
+import { AccountSettingsPage, PasswordChangePage } from './AccountPages'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -65,6 +66,9 @@ function AppContent() {
         <Route path="/topics" element={<TopicListPage />} />
         <Route path="/users/:userId" element={<PublicProfilePage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
         <Route path="/mypage" element={<MyPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
+        <Route path="/mypage/account" element={<AccountSettingsPage currentUser={currentUser} authLoading={authLoading} authError={authError}
+          onSignedOut={() => setCurrentUser(null)} onLeaveGuardChange={onLeaveGuardChange} />} />
+        <Route path="/mypage/account/password" element={<PasswordChangePage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange} />} />
         <Route path="/mypage/profile/edit" element={<ProfileEditPage currentUser={currentUser} authLoading={authLoading} authError={authError} onLeaveGuardChange={onLeaveGuardChange}
           onProfileSaved={displayName => setCurrentUser(user => user ? { ...user, displayName } : null)} />} />
         <Route path="/topics/:id" element={<TopicDetailPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
