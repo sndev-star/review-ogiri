@@ -11,10 +11,11 @@ export type ReviewDetail = ReviewInput & HelpfulReview & {
 
 export type ReviewSummary = ReviewInput & HelpfulReview & { id: number; authorId: string | null; authorName: string; createdAt: string }
 export type ReviewPage = { items: ReviewSummary[]; page: number; pageSize: number; totalCount: number }
+export type ReviewSort = 'newest' | 'popular'
 
-/** 公開中のお題のレビューを新着順・6件ずつ取得する。 */
-export async function getTopicReviews(topicId: string, page: number, signal: AbortSignal): Promise<ReviewPage | null> {
-  const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/reviews?page=${page}`, { signal, credentials: 'same-origin', cache: 'no-store' })
+/** 公開中のお題のレビューを指定順・6件ずつ取得する。既定は新着順。 */
+export async function getTopicReviews(topicId: string, page: number, signal: AbortSignal, sort: ReviewSort = 'newest'): Promise<ReviewPage | null> {
+  const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/reviews?page=${page}${sort === 'popular' ? '&sort=popular' : ''}`, { signal, credentials: 'same-origin', cache: 'no-store' })
   if (response.status === 404) return null
   if (!response.ok) throw new ReviewApiError(response.status)
   return response.json() as Promise<ReviewPage>

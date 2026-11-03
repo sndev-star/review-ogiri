@@ -4,7 +4,7 @@ import { getTopic } from './topicsApi'
 import type { TopicDetail } from './topicsApi'
 import type { CurrentUser } from './authApi'
 import { Pagination, Rating } from './TopicUI'
-import { getTopicReviews, type ReviewPage, type ReviewSummary } from './reviewsApi'
+import { getTopicReviews, type ReviewPage, type ReviewSummary, type ReviewSort } from './reviewsApi'
 import { ReviewAction } from './ReviewAction'
 import { HelpfulVoteButton, type VoteAuth } from './HelpfulVoteButton'
 
@@ -63,26 +63,31 @@ function TopicReviews({ topicId, ...auth }: { topicId: string } & VoteAuth) {
   const [params] = useSearchParams()
   const value = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(value) && value >= 1 && (value - 1) * 6 <= 2147483647 ? value : 1
-  return <ReviewList key={`${topicId}:${page}:${auth.currentUser?.id ?? ''}:${auth.authLoading}:${auth.authError}`} topicId={topicId} page={page} {...auth} />
+  const sort = params.get('sort') === 'popular' ? 'popular' : 'newest'
+  return <ReviewList key={`${topicId}:${page}:${sort}:${auth.currentUser?.id ?? ''}:${auth.authLoading}:${auth.authError}`} topicId={topicId} page={page} sort={sort} {...auth} />
 }
 
 /** ページ単位で取得し、失敗してもお題情報と投稿導線は利用できるようにする。 */
-function ReviewList({ topicId, page, ...auth }: { topicId: string; page: number } & VoteAuth) {
+function ReviewList({ topicId, page, sort, ...auth }: { topicId: string; page: number; sort: ReviewSort } & VoteAuth) {
+  const [, setParams] = useSearchParams()
   const [result, setResult] = useState<ReviewPage | null>()
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    getTopicReviews(topicId, page, controller.signal).then(value => {
+    getTopicReviews(topicId, page, controller.signal, sort).then(value => {
       if (!controller.signal.aborted) setResult(value)
     }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
-  }, [topicId, page, attempt])
+  }, [topicId, page, sort, attempt])
 
   return <section className="reviews-section" aria-labelledby="reviews-heading">
     <div className="section-heading">
       <div><p className="eyebrow"><span className="eyebrow-line" aria-hidden="true" /> REVIEWS</p><h2 id="reviews-heading">このお題のレビュー{result && `（${result.totalCount}件）`}</h2></div>
-      <span>新着順</span>
+      <select className="review-sort" aria-label="レビューの並び順" value={sort}
+        onChange={event => setParams(event.target.value === 'popular' ? { sort: 'popular' } : {})}>
+        <option value="newest">新着順</option><option value="popular">人気順</option>
+      </select>
     </div>
     {error ? <p className="status-message" role="alert">レビューを読み込めませんでした。<button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>再読み込み</button></p>
       : result === undefined ? <p className="status-message" role="status">レビューを読み込んでいます…</p>
@@ -91,9 +96,9 @@ function ReviewList({ topicId, page, ...auth }: { topicId: string; page: number 
             {result.items.length > 0 ? <div className="review-list">{result.items.map(review => <ReviewRow key={review.id} review={review} {...auth} />)}</div>
               : <div className="reviews-empty"><span className="empty-symbol" aria-hidden="true">“</span>
                 <h3>{result.totalCount === 0 ? 'まだレビューがありません。' : 'このページにはレビューがありません。'}</h3>
-                {result.totalCount === 0 ? <p>最初のレビューを投稿してみませんか？</p> : <Link to={`/topics/${topicId}`}>最初のページへ戻る</Link>}
+                {result.totalCount === 0 ? <p>最初のレビューを投稿してみませんか？</p> : <Link to={`/topics/${topicId}${sort === 'popular' ? '?sort=popular' : ''}`}>最初のページへ戻る</Link>}
               </div>}
-            <Pagination current={result.page} total={Math.ceil(result.totalCount / result.pageSize)} basePath={`/topics/${topicId}`} label="レビュー一覧のページ" />
+            <Pagination current={result.page} total={Math.ceil(result.totalCount / result.pageSize)} basePath={`/topics/${topicId}`} label="レビュー一覧のページ" query={sort === 'popular' ? { sort } : undefined} />
           </>}
   </section>
 }

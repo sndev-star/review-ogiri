@@ -122,19 +122,20 @@ export function TopicCard({ topic }: { topic: TopicSummary }) {
   )
 }
 
-function PageLink({ page, children, current = false, basePath }: {
+function PageLink({ page, children, current = false, basePath, query }: {
   page: number
   children: ReactNode
   current?: boolean
   basePath: string
+  query?: Record<string, string>
 }) {
   return (
-    <Link className={'page-link' + (current ? ' is-current' : '')} to={basePath + '?page=' + page}
+    <Link className={'page-link' + (current ? ' is-current' : '')} to={basePath + '?' + new URLSearchParams({ page: String(page), ...query })}
       aria-current={current ? 'page' : undefined}>{children}</Link>
   )
 }
 
-export function Pagination({ current, total, basePath = '/topics', label = 'お題一覧のページ' }: { current: number; total: number; basePath?: string; label?: string }) {
+export function Pagination({ current, total, basePath = '/topics', label = 'お題一覧のページ', query }: { current: number; total: number; basePath?: string; label?: string; query?: Record<string, string> }) {
   if (total <= 1) return null
 
   const start = Math.max(1, Math.min(current - 2, total - 4))
@@ -142,12 +143,12 @@ export function Pagination({ current, total, basePath = '/topics', label = 'お�
 
   return (
     <nav className="pagination" aria-label={label}>
-      {current > 1 ? <PageLink page={current - 1} basePath={basePath}>← 前へ</PageLink> : <span className="page-link is-disabled">← 前へ</span>}
+      {current > 1 ? <PageLink page={current - 1} basePath={basePath} query={query}>← 前へ</PageLink> : <span className="page-link is-disabled">← 前へ</span>}
       <span className="page-numbers">
-        {pages.map(page => <PageLink key={page} page={page} current={page === current} basePath={basePath}>{page}</PageLink>)}
+        {pages.map(page => <PageLink key={page} page={page} current={page === current} basePath={basePath} query={query}>{page}</PageLink>)}
       </span>
       <span className="page-position">{current} / {total}</span>
-      {current < total ? <PageLink page={current + 1} basePath={basePath}>次へ →</PageLink> : <span className="page-link is-disabled">次へ →</span>}
+      {current < total ? <PageLink page={current + 1} basePath={basePath} query={query}>次へ →</PageLink> : <span className="page-link is-disabled">次へ →</span>}
     </nav>
   )
 }
