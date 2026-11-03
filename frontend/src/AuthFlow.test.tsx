@@ -12,6 +12,23 @@ function response(body: unknown, status = 200): Response {
 beforeEach(() => window.history.replaceState({}, '', '/login'))
 afterEach(() => vi.unstubAllGlobals())
 
+it.each(['https://example.test/mypage/account', '/mypage/account/password/unknown'])('許可していない戻り先%sへは遷移しない', async returnTo => {
+  window.history.replaceState({ usr: { returnTo } }, '', '/login')
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/me') return response(null, 401)
+    if (url === '/api/auth/csrf') return response({ token: 'test-token' })
+    if (url === '/api/auth/login') return response(currentUser)
+    if (url.startsWith('/api/topics')) return response({ items: [], page: 1, pageSize: 24, totalCount: 0 })
+    throw new Error(`Unexpected request: ${url}`)
+  }))
+  render(<App />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'ログインする' })).toBeEnabled())
+  await userEvent.type(screen.getByLabelText('メールアドレス'), currentUser.email)
+  await userEvent.type(screen.getByLabelText('パスワード'), 'test-password')
+  await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/topics'))
+})
+
 it('目のアイコンをクリック・キーボードで切り替えても入力値を維持し、ログインを送信しない', async () => {
   const fetchMock = vi.fn(async () => response(null, 401))
   vi.stubGlobal('fetch', fetchMock)

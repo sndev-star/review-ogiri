@@ -11,6 +11,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 function setup(options: { anonymous?: boolean; update?: () => Promise<Response> } = {}) {
   const api = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/me') return response(user, options.anonymous ? 401 : 200)
+    if (url === '/api/auth/login') return response(user)
     if (url === '/api/auth/csrf') return response({ token: 'account-csrf' })
     if (url === '/api/mypage') return response({ ...user, biography: null, reviewCount: 0 })
     if (url === '/api/topics?page=1') return response({ items: [], page: 1, pageSize: 24, totalCount: 0 })
@@ -46,11 +47,16 @@ it('マイページから設定を開き、メールを読み取り専用で表�
   expect(JSON.parse(put?.[1]?.body as string)).toEqual({ currentPassword: 'old-password', newPassword: 'new-password', passwordConfirmation: 'new-password' })
 })
 
-it.each(['/mypage/account', '/mypage/account/password'])('未ログインで%sを直接開くとログインへ誘導する', async path => {
+it.each(['/mypage/account', '/mypage/account/password'])('未ログインで%sを直接開くとログインへ誘導し、成功後に元の画面へ戻る', async path => {
   window.history.replaceState({}, '', path)
   setup({ anonymous: true })
   expect(await screen.findByRole('button', { name: 'ログインする' })).toBeInTheDocument()
   expect(window.location.pathname).toBe('/login')
+  await userEvent.type(screen.getByLabelText('メールアドレス'), user.email)
+  await userEvent.type(screen.getByLabelText('パスワード'), 'test-password')
+  await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
+  expect(await screen.findByRole('heading', { name: path.endsWith('/password') ? 'パスワード変更' : 'アカウント設定' })).toBeInTheDocument()
+  expect(window.location.pathname).toBe(path)
 })
 
 it('必須・文字数・同一パスワード・確認不一致を該当欄に表示し、送信しない', async () => {
