@@ -334,6 +334,19 @@ h1, h2, h3, p { margin-top: 0; }
 }
 .review-shell > .page-title { margin: 0 0 30px; }
 
+.terms-document { padding: clamp(20px, 4vw, 36px); border: 1px solid #e4ded5; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.9; overflow-wrap: anywhere; }
+.terms-document section { margin-top: 32px; }
+.terms-document h2 { margin: 0 0 14px; font-size: 18px; line-height: 1.6; }
+.terms-document h3 { margin: 20px 0 6px; font-size: 15px; }
+.terms-document a { text-decoration: underline; text-underline-offset: 3px; }
+.terms-document .privacy-followup { margin-top: 14px; }
+.terms-document p { margin-bottom: 14px; }
+.terms-document ol, .terms-document ul { margin: 0; padding-left: 1.8em; }
+.terms-document li + li { margin-top: 10px; }
+.terms-document .terms-contact { margin: 8px 0 0; }
+.terms-metadata { margin-top: 36px; padding-top: 24px; border-top: 1px solid #e4ded5; color: #66685f; }
+.terms-metadata p { margin: 0; }
+
 .public-profile-shell { max-width: 1100px; }
 .public-profile-info { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 30px; border: 1px solid #e4ded5; border-radius: 12px; background: #fff; margin-bottom: 40px; }
 .public-profile-info > div { min-width: 0; overflow-wrap: anywhere; }

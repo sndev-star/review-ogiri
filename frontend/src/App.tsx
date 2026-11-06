@@ -18,6 +18,8 @@ import { MyPage } from './MyPage'
 import { PublicProfilePage } from './PublicProfilePage'
 import { ProfileEditPage } from './ProfileEditPage'
 import { AccountSettingsPage, PasswordChangePage } from './AccountPages'
+import { TermsPage } from './TermsPage'
+import { PrivacyPolicyPage } from './PrivacyPolicyPage'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -80,9 +82,8 @@ function AppContent() {
         <Route path="/register" element={<RegisterPage currentUser={currentUser} authLoading={authLoading} />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-        {/* 規約本文は後日追加する。現段階ではリンク先だけを確保する。 */}
-        <Route path="/terms" element={<main className="page-shell" aria-label="利用規約" />} />
-        <Route path="/privacy" element={<main className="page-shell" aria-label="プライバシーポリシー" />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="/admin/topics/:id/edit" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicEditPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />

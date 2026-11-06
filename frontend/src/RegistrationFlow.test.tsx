@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
@@ -28,6 +28,17 @@ async function fill() {
 beforeEach(() => window.history.replaceState({}, '', '/register'))
 afterEach(() => vi.unstubAllGlobals())
 
+it('未ログインでもフッターからプライバシーポリシーを読み、利用規約へ移動できる', async () => {
+  setup()
+  render(<App />)
+  const footer = screen.getByRole('navigation', { name: 'サイトの規約' })
+  await userEvent.click(within(footer).getByRole('link', { name: 'プライバシーポリシー' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'プライバシーポリシー' })).toBeInTheDocument()
+  const policy = screen.getByRole('main', { name: 'プライバシーポリシー' })
+  await userEvent.click(within(policy).getByRole('link', { name: '利用規約' }))
+  expect(await screen.findByRole('heading', { level: 1, name: '利用規約' })).toBeInTheDocument()
+})
+
 it('入力不足と同意なしを項目付近に表示し、パスワードを独立して表示切り替えできる', async () => {
   const fetchMock = setup()
   render(<App />)
@@ -39,6 +50,9 @@ it('入力不足と同意なしを項目付近に表示し、パスワードを�
   expect(screen.getByLabelText('パスワード', { exact: true })).toHaveAttribute('type', 'text')
   expect(screen.getByLabelText('パスワード（確認）')).toHaveAttribute('type', 'password')
   expect(screen.getAllByRole('link', { name: '利用規約' })[0]).toHaveAttribute('href', '/terms')
+  const privacyLink = within(screen.getByRole('main')).getByRole('link', { name: 'プライバシーポリシー' })
+  expect(privacyLink).toHaveAttribute('href', '/privacy')
+  expect(privacyLink).toHaveAttribute('target', '_blank')
 })
 
 it('登録中は二重送信を防ぎ、CSRF付き登録後にメール送信なしの確認URLを案内する', async () => {
