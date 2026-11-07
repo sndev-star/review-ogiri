@@ -16,15 +16,18 @@ export type TopicPage = {
 }
 
 export type TopicDetail = TopicSummary
+export type TopicSort = 'newest' | 'reviews-desc' | 'reviews-asc'
 
 async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return (await response.json()) as T
 }
 
-/** お題の一覧を新着順・24件単位で取得する。 */
-export async function getTopics(page: number, signal: AbortSignal): Promise<TopicPage> {
-  const response = await fetch(`/api/topics?page=${page}`, { signal })
+/** お題の一覧を指定順で24件ずつ取得する。 */
+export async function getTopics(page: number, sort: TopicSort, signal: AbortSignal): Promise<TopicPage> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (sort !== 'newest') params.set('sort', sort)
+  const response = await fetch(`/api/topics?${params}`, { signal })
   return readResponse<TopicPage>(response)
 }
 

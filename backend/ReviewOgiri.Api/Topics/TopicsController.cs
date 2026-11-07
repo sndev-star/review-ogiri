@@ -12,25 +12,36 @@ public sealed class TopicsController(ReviewOgiriDbContext db, ITopicImageStore i
 {
     private const int PageSize = 24;
 
-    /// <summary>公開中のお題とタグ・レビュー集計を新着順で24件ずつ返す。</summary>
+    /// <summary>公開中のお題とタグ・レビュー集計を指定の並び順で24件ずつ返す。</summary>
     /// <param name="page">1から始まるページ番号。</param>
+    /// <param name="sort">newestは新着順、reviews-descとreviews-ascはレビュー数の降順と昇順。同数は新着順。</param>
     /// <param name="cancellationToken">リクエスト中断時に処理を停止するトークン。</param>
-    /// <returns>一覧と総件数。ページ番号が範囲外の場合は400。</returns>
+    /// <returns>一覧と総件数。ページ番号または並び順が無効な場合は400。</returns>
     [HttpGet]
     [ProducesResponseType(typeof(TopicPageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TopicPageResponse>> GetPageAsync(
-        [FromQuery] int page = 1, CancellationToken cancellationToken = default)
+        [FromQuery] int page = 1, [FromQuery] string sort = "newest", CancellationToken cancellationToken = default)
     {
         if (page < 1 || (long)(page - 1) * PageSize > int.MaxValue)
             return BadRequest("ページ番号は1以上の有効な値を指定してください。");
+        if (sort is not ("newest" or "reviews-desc" or "reviews-asc"))
+            return BadRequest("並び順はnewest、reviews-desc、reviews-ascのいずれかを指定してください。");
 
         // EF Coreのクエリフィルターで非公開・削除済みのお題を公開対象から除外する。
         var query = db.Topics.AsNoTracking();
         var totalCount = await query.CountAsync(cancellationToken);
-        var topics = await query
-            .Include(topic => topic.TopicTags).ThenInclude(link => link.Tag)
-            .OrderByDescending(topic => topic.CreatedAt)
+        var withTags = query.Include(topic => topic.TopicTags).ThenInclude(link => link.Tag);
+        // ページをまたいで並べ替えられるよう、全公開お題を対象にレビュー数を比較する。
+        var ordered = sort switch
+        {
+            "reviews-desc" => withTags.OrderByDescending(topic => db.Reviews.Count(review => review.TopicId == topic.Id))
+                .ThenByDescending(topic => topic.CreatedAt),
+            "reviews-asc" => withTags.OrderBy(topic => db.Reviews.Count(review => review.TopicId == topic.Id))
+                .ThenByDescending(topic => topic.CreatedAt),
+            _ => withTags.OrderByDescending(topic => topic.CreatedAt)
+        };
+        var topics = await ordered
             .ThenByDescending(topic => topic.Id)
             .Skip((page - 1) * PageSize)
             .Take(PageSize)

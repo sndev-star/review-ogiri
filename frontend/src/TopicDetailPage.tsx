@@ -84,7 +84,7 @@ function ReviewList({ topicId, page, sort, ...auth }: { topicId: string; page: n
   return <section className="reviews-section" aria-labelledby="reviews-heading">
     <div className="section-heading">
       <div><p className="eyebrow"><span className="eyebrow-line" aria-hidden="true" /> REVIEWS</p><h2 id="reviews-heading">このお題のレビュー{result && `（${result.totalCount}件）`}</h2></div>
-      <select className="review-sort" aria-label="レビューの並び順" value={sort}
+      <select className="sort-select" aria-label="レビューの並び順" value={sort}
         onChange={event => setParams(event.target.value === 'popular' ? { sort: 'popular' } : {})}>
         <option value="newest">新着順</option><option value="popular">人気順</option>
       </select>

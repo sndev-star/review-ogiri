@@ -97,11 +97,12 @@ public class TopicBrowsingTests
         }
     }
 
-    [Fact(DisplayName = "お題一覧の集計は詳細と一致し、退会者の投稿を含め、編集・削除を反映する")]
+    [Fact(DisplayName = "お題一覧はレビュー数でページ分け前に並び替え、集計に退会者の投稿と編集・削除を反映する")]
     public async Task GetPage_ReturnsReviewAggregatesAndReflectsChanges()
     {
         await using var app = CreateApp();
-        var topics = new[] { NewTopic(1), NewTopic(2), NewTopic(3), NewTopic(4) };
+        Topic[] topics = [NewTopic(1), NewTopic(2), NewTopic(3), NewTopic(4),
+            .. Enumerable.Range(5, 23).Select(NewTopic)];
         topics[2].IsPublished = false;
         topics[3].DeletedAt = DateTimeOffset.UtcNow;
         await SeedAsync(app, topics);
@@ -121,7 +122,19 @@ public class TopicBrowsingTests
                 new Review { TopicId = topics[3].Id, AuthorId = authors[0].Id, Rating = 1, Title = "削除済み", Body = "本文" });
             await db.SaveChangesAsync();
             using var client = app.CreateClient();
-            var page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            var most = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?sort=reviews-desc"))!;
+            var fewest = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?sort=reviews-asc"))!;
+            var fewestSecond = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?sort=reviews-asc&page=2"))!;
+            Assert.Equal(25, most.TotalCount);
+            Assert.Equal(topics[0].Id, most.Items[0].Id);
+            Assert.Equal(topics[^1].Id, most.Items[1].Id);
+            Assert.Equal(topics[^1].Id, fewest.Items[0].Id);
+            Assert.All(fewest.Items, item => Assert.Equal(0, item.ReviewCount));
+            Assert.Equal(topics[0].Id, Assert.Single(fewestSecond.Items).Id);
+            using var invalidSort = await client.GetAsync("/api/topics?sort=invalid");
+            Assert.Equal(HttpStatusCode.BadRequest, invalidSort.StatusCode);
+
+            var page = most;
             Assert.DoesNotContain(page.Items, item => item.Id == topics[2].Id || item.Id == topics[3].Id);
             var item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
             Assert.Equal(3.5, item.AverageRating);
@@ -129,19 +142,19 @@ public class TopicBrowsingTests
             var detail = (await client.GetFromJsonAsync<TopicDetailResponse>($"/api/topics/{topics[0].Id}"))!;
             Assert.Equal(detail.AverageRating, item.AverageRating);
             Assert.Equal(detail.ReviewCount, item.ReviewCount);
-            var empty = Assert.Single(page.Items, item => item.Id == topics[1].Id);
+            var empty = Assert.Single(fewest.Items, item => item.Id == topics[1].Id);
             Assert.Null(empty.AverageRating);
             Assert.Equal(0, empty.ReviewCount);
             await db.Reviews.Where(review => review.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(review => review.Rating, 3));
-            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?sort=reviews-desc"))!;
             Assert.Equal(4, Assert.Single(page.Items, item => item.Id == topics[0].Id).AverageRating);
             await db.Reviews.Where(review => review.Id == first.Id).ExecuteDeleteAsync();
-            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?sort=reviews-desc"))!;
             item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
             Assert.Equal(5, item.AverageRating);
             Assert.Equal(1, item.ReviewCount);
             await db.Reviews.Where(review => review.TopicId == topics[0].Id).ExecuteDeleteAsync();
-            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics"))!;
+            page = (await client.GetFromJsonAsync<TopicPageResponse>("/api/topics?page=2&sort=reviews-desc"))!;
             item = Assert.Single(page.Items, item => item.Id == topics[0].Id);
             Assert.Null(item.AverageRating);
             Assert.Equal(0, item.ReviewCount);

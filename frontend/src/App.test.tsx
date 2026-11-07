@@ -85,6 +85,33 @@ describe('お題の画面', () => {
     expect(window.location.search).toBe('?page=2')
   })
 
+  it('並び替えると1ページ目に戻り、次のページにも選んだ並び順を引き継ぐ', async () => {
+    window.history.replaceState({}, '', '/topics?page=2&sort=reviews-asc')
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/auth/me') return jsonResponse(null, 401)
+      const params = new URL(url, window.location.origin).searchParams
+      return jsonResponse({ items: [], page: Number(params.get('page')), pageSize: 24, totalCount: 25 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+    await screen.findByText('PAGE 02')
+    const sort = screen.getByRole('combobox', { name: 'お題の並び順' })
+    expect(sort).toHaveValue('reviews-asc')
+    expect(fetchMock).toHaveBeenCalledWith('/api/topics?page=2&sort=reviews-asc', expect.anything())
+
+    await userEvent.selectOptions(sort, 'reviews-desc')
+    await screen.findByText('PAGE 01')
+    expect(window.location.search).toBe('?sort=reviews-desc')
+    expect(fetchMock).toHaveBeenCalledWith('/api/topics?page=1&sort=reviews-desc', expect.anything())
+
+    await userEvent.click(screen.getByRole('link', { name: '次へ →' }))
+    await screen.findByText('PAGE 02')
+    expect(sort).toHaveValue('reviews-desc')
+    expect(window.location.search).toBe('?page=2&sort=reviews-desc')
+    expect(fetchMock).toHaveBeenCalledWith('/api/topics?page=2&sort=reviews-desc', expect.anything())
+  })
+
   it('存在しないお題では一覧へ戻る案内を表示する', async () => {
     window.history.replaceState({}, '', '/topics/' + id)
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(jsonResponse(null,
