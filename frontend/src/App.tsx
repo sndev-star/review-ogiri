@@ -90,8 +90,13 @@ function AppContent() {
         <Route path="*" element={<Navigate to="/topics" replace />} />
       </Routes>
       <footer className="site-footer">
-        <div><Link to="/topics">参考になった？</Link><span>レビューされないものを、レビューするサイト。</span></div>
-        <nav className="footer-policy-links" aria-label="サイトの規約"><Link to="/terms">利用規約</Link><Link to="/privacy">プライバシーポリシー</Link></nav>
+        <div>
+          <Link to="/topics">参考になった？</Link>
+          <nav className="footer-policy-links" aria-label="サイトの規約">
+            <Link to="/terms">利用規約</Link>
+            <Link to="/privacy">プライバシーポリシー</Link>
+          </nav>
+        </div>
       </footer>
     </>
   )
