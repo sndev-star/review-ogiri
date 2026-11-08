@@ -28,7 +28,7 @@ export function SiteHeader({ currentUser, authLoading, onLogout }: {
     <header className="site-header">
       <div className="header-inner">
         <Link className="brand" to="/topics" aria-label="参考になった？ お題一覧へ">
-          <span className="brand-mark" aria-hidden="true">？</span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}site-logo.png`} alt="" width={44} height={44} />
           <span>参考になった<span className="brand-question">？</span></span>
         </Link>
         <nav aria-label="メインナビゲーション">
