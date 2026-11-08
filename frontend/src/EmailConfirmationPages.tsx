@@ -35,6 +35,7 @@ export function VerifyEmailPage() {
       <p>{confirmation.message}</p>
       {confirmation.localConfirmationUrl && <Link className="confirmation-link" to={confirmation.localConfirmationUrl}>ローカル開発用の確認リンクを開く →</Link>}
     </div>}
+    {!confirmation?.localConfirmationUrl && <p className="field-help">確認メールが届かない場合は、迷惑メールフォルダもご確認ください。</p>}
     <form onSubmit={handleResend}>
       <label htmlFor="confirmation-email">確認するメールアドレス</label>
       <input id="confirmation-email" type="email" autoComplete="email" required maxLength={254} value={email}

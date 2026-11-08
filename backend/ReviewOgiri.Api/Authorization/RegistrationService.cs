@@ -10,10 +10,14 @@ using Npgsql;
 namespace ReviewOgiri.Api.Authorization;
 
 /// <summary>未確認ユーザーの保存と、Identityによる確認リンクの発行・消費を担当する。</summary>
-public sealed class RegistrationService(UserManager<ApplicationUser> users, ConfirmationCooldown cooldown)
+public sealed class RegistrationService(UserManager<ApplicationUser> users, ConfirmationCooldown cooldown,
+    ConfirmationEmailSender sender)
 {
+    private static readonly ConfirmationResponse ResendNotice = new(null,
+        "確認が必要なアカウントの場合に、確認メールをお送りします。届かない場合は迷惑メールを確認し、時間をおいてもう一度お試しください。");
+
     /// <summary>入力を検証して一般ユーザーを保存する。入力不備・重複時は項目別エラーを返す。</summary>
-    public async Task<RegistrationResult> RegisterAsync(RegisterRequest request)
+    public async Task<RegistrationResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
         var name = request.DisplayName.Trim();
@@ -45,20 +49,32 @@ public sealed class RegistrationService(UserManager<ApplicationUser> users, Conf
 
         // 新規登録からの連続再発行も制限する。一般ユーザーには管理者ロールを付与しない。
         cooldown.TryAcquire(users.NormalizeEmail(email)!);
-        return new(await IssueLinkAsync(user), errors);
+        var link = await IssueLinkAsync(user);
+        if (!sender.IsConfigured) return new(LocalLink(link), errors);
+
+        // 送信に失敗しても登録は完了しているため、未確認のまま保存し、再送へ案内する。
+        var sent = await sender.SendAsync(email, link, cancellationToken);
+        return new(new(null, sent ? "確認メールを送信しました。メール内のリンクを開いてください。"
+            : "登録しましたが、確認メールを送信できませんでした。60秒以上おいてから再発行してください。"), errors);
     }
 
     /// <summary>未確認ユーザーへリンクを再発行する。連続操作は制限し、以前のリンクを無効化する。</summary>
-    public async Task<ConfirmationResponse?> ResendAsync(string email)
+    public async Task<ConfirmationResponse?> ResendAsync(string email, CancellationToken cancellationToken)
     {
-        var user = await users.FindByEmailAsync(email.Trim());
+        email = email.Trim();
+        // 送信方式では、登録されていないアドレスにも同じ再送間隔と応答を適用する。
+        if (sender.IsConfigured && !cooldown.TryAcquire(users.NormalizeEmail(email)!)) return null;
+        var user = await users.FindByEmailAsync(email);
         if (user is null || user.DeletedAt is not null || user.EmailConfirmed)
-            return new(null, "確認が必要なアカウントの場合に、確認リンクを発行します。");
-        if (!cooldown.TryAcquire(users.NormalizeEmail(user.Email!)!)) return null;
+            return sender.IsConfigured ? ResendNotice : new(null, "確認が必要なアカウントの場合に、確認リンクを発行します。");
+        if (!sender.IsConfigured && !cooldown.TryAcquire(users.NormalizeEmail(email)!)) return null;
         // SecurityStampを変えることで、再発行前のトークンを利用できなくする。
         if (!(await users.UpdateSecurityStampAsync(user)).Succeeded)
-            return new(null, "確認リンクを発行できませんでした。時間をおいて再度お試しください。");
-        return await IssueLinkAsync(user);
+            return sender.IsConfigured ? ResendNotice : new(null, "確認リンクを発行できませんでした。時間をおいて再度お試しください。");
+        var link = await IssueLinkAsync(user);
+        if (!sender.IsConfigured) return LocalLink(link);
+        await sender.SendAsync(user.Email!, link, cancellationToken);
+        return ResendNotice;
     }
 
     /// <summary>有効かつ未使用のトークンだけを消費してメール確認済みにする。期限切れなどはfalse。</summary>
@@ -73,16 +89,18 @@ public sealed class RegistrationService(UserManager<ApplicationUser> users, Conf
         return (await users.ConfirmEmailAsync(user, token)).Succeeded;
     }
 
-    private async Task<ConfirmationResponse> IssueLinkAsync(ApplicationUser user)
+    private async Task<string> IssueLinkAsync(ApplicationUser user)
     {
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
         // フラグメントはHTTPリクエストへ含まれず、アクセスログへのトークン流出を避けられる。
-        var link = $"/confirm-email#userId={Uri.EscapeDataString(user.Id)}&token={WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))}";
-        return new(link, "メールは送信していません。ローカル開発用の確認リンクを開いてください。");
+        return $"/confirm-email#userId={Uri.EscapeDataString(user.Id)}&token={WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))}";
     }
+
+    private static ConfirmationResponse LocalLink(string link) =>
+        new(link, "メールは送信していません。ローカル開発用の確認リンクを開いてください。");
 }
 
-/// <summary>ローカル開発用の再発行間隔。期限後はキャッシュから除去して保持数を抑える。</summary>
+/// <summary>確認メールの再発行間隔。期限後はキャッシュから除去して保持数を抑える。</summary>
 public sealed class ConfirmationCooldown(IMemoryCache cache)
 {
     private readonly object gate = new();

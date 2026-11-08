@@ -32,6 +32,8 @@ builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
     options.TokenLifespan = TimeSpan.FromHours(24));
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ConfirmationCooldown>();
+builder.Services.AddHttpClient<ConfirmationEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddScoped<AccountService>();
 // 退会・パスワード変更前の他端末のCookieを、次のアクセスで無効にする。

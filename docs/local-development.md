@@ -28,7 +28,7 @@ Identityとお題・タグのMigrationは、このローカル開発DBとテス�
 dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project ./backend/ReviewOgiri.Api
 ```
 
-IdentityのMigrationは管理者ロールの種類だけを登録します。お題・タグのMigrationは空のテーブルを作成し、初期データは投入しません。管理者アカウントや初期パスワードも自動作成しません。ユーザー登録・ログインとローカルでのメール確認を実装済みです。実際のメール送信は未対応です。
+IdentityのMigrationは管理者ロールの種類だけを登録します。お題・タグのMigrationは空のテーブルを作成し、初期データは投入しません。管理者アカウントや初期パスワードも自動作成しません。ユーザー登録・ログインとローカルでのメール確認を実装済みです。Resendを設定すると確認メールを送信できます。
 
 ### お題IDの連番化
 
@@ -66,9 +66,24 @@ dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project 
 
 Docker・API・フロントエンドを通常の手順で起動し、`http://localhost:5174/register`を開きます。フォームを送信すると未確認の一般ユーザーとして保存され、確認案内画面に進みます。「ローカル開発用の確認リンクを開く」から確認を完了し、`/login`でログインしてください。管理者権限は付与されません。
 
-APIのDevelopment環境とlocalhost向けのリクエストに限定した代替手段で、メールは送信しません。本番の本人確認には使えません。確認リンクは24時間有効で、再発行は60秒以上あけます。再発行すると以前のリンクは無効になります。確認リンクをログやGitへ保存しないでください。案内画面を再読み込みしてリンクが消えた場合は、メールアドレスを入力して再発行してください。
+ローカル確認リンクは、APIキー未設定のDevelopment環境でlocalhost向けのリクエストに限定した代替手段です。本番の本人確認には使えません。確認リンクは24時間有効で、再発行は60秒以上あけます。再発行すると以前のリンクは無効になります。確認リンクをログやGitへ保存しないでください。案内画面を再読み込みしてリンクが消えた場合は、メールアドレスを入力して再発行してください。
 
-利用規約は`http://localhost:5174/terms`で未ログインでも全文を閲覧できます。問い合わせ用メールアドレスは未定のため「準備中」と表示しています。公開前に`frontend/src/TermsPage.tsx`の第10条と末尾の問い合わせ先を確定したアドレスへ差し替えてください。プライバシーポリシーの案は `http://localhost:5174/privacy` で確認できます。公開前に `frontend/src/PrivacyPolicyPage.tsx` の問い合わせ用Gmailアドレスと制定日を確定し、運用と記載内容を照合します。メール送信基盤は後日追加します。新規登録機能の追加にDB構造の変更はなく、追加Migrationの適用は不要です。
+利用規約は`http://localhost:5174/terms`で未ログインでも全文を閲覧できます。問い合わせ用メールアドレスは未定のため「準備中」と表示しています。公開前に`frontend/src/TermsPage.tsx`の第10条と末尾の問い合わせ先を確定したアドレスへ差し替えてください。プライバシーポリシーの案は `http://localhost:5174/privacy` で確認できます。公開前に `frontend/src/PrivacyPolicyPage.tsx` の問い合わせ用Gmailアドレスと制定日を確定し、運用と記載内容を照合します。新規登録機能の追加にDB構造の変更はなく、追加Migrationの適用は不要です。
+
+### 確認メールを実際に送る
+
+Resendで認証済みの送信ドメインに限定した送信専用キーを用意します。リポジトリ直下のPowerShell 7で次を実行し、プロンプトにキーを入力します。入力は伏字になり、キーをコマンド履歴に残さずUser Secretsに保存できます。
+
+```powershell
+@{ 'Resend:ApiKey' = (Read-Host 'Resend APIキー' -MaskInput) } |
+  ConvertTo-Json | dotnet user-secrets set --project ./backend/ReviewOgiri.Api
+dotnet user-secrets set 'Resend:From' '参考になった？ <no-reply@notify.sankouninatta.com>' --project ./backend/ReviewOgiri.Api
+dotnet user-secrets set 'Resend:SiteUrl' 'http://localhost:5174' --project ./backend/ReviewOgiri.Api
+```
+
+APIを再起動し、同じPCで自分が受信できる未登録のメールアドレスを使って新規登録します。受信したメールのリンクから確認し、ログインまで試してください。再送は60秒以上あけて試せます。キーを削除してAPIを再起動するとローカル確認リンクに戻ります。
+
+本番では、サーバーのアプリ設定で `Resend__ApiKey`、`Resend__From`、`Resend__SiteUrl` を設定します。サイトURLには確認画面を配信するHTTPSの公開オリジン（例 `https://sankouninatta.com`）を指定します。
 
 ## お題の公開状態のMigration
 

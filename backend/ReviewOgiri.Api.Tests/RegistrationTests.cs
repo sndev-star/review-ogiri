@@ -127,6 +127,41 @@ public class RegistrationTests
         Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email));
     }
 
+    [Fact(DisplayName = "送信失敗後も未確認登録を再送でき、確認リンクはメールだけに含まれる")]
+    public async Task Register_ResendsAfterDeliveryFailure()
+    {
+        using var transport = new ConfirmationTransport();
+        await using var app = CreateApp("Production", transport: transport);
+        using var client = app.CreateClient(new() { BaseAddress = new Uri("https://other.example.test") });
+        var email = $"delivery-{Guid.NewGuid():N}@example.test";
+        try
+        {
+            using var created = await Post(client, "register", Input(email));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var registration = (await created.Content.ReadFromJsonAsync<ConfirmationResponse>())!;
+            Assert.Null(registration.LocalConfirmationUrl);
+            Assert.Contains("送信できませんでした", registration.Message);
+
+            using var scope = app.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            Assert.False((await users.FindByEmailAsync(email))!.EmailConfirmed);
+            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
+                .Remove("email-confirmation:" + users.NormalizeEmail(email));
+
+            using var resent = await Post(client, "resend-confirmation", new { email });
+            Assert.Equal(HttpStatusCode.OK, resent.StatusCode);
+            Assert.Null((await resent.Content.ReadFromJsonAsync<ConfirmationResponse>())!.LocalConfirmationUrl);
+            Assert.Equal(2, transport.Messages.Count);
+            var payload = transport.Messages[1];
+            Assert.Equal(email, payload.GetProperty("to")[0].GetString());
+            Assert.Equal("no-reply@notify.example.test", payload.GetProperty("from").GetString());
+            var link = Assert.Single(payload.GetProperty("text").GetString()!.Split('\n'),
+                line => line.StartsWith("https://site.example.test/confirm-email#"));
+            Assert.Equal(HttpStatusCode.OK, (await Post(client, "confirm-email", FromLink(link))).StatusCode);
+        }
+        finally { await DeleteUser(app, email); }
+    }
+
     private record Form(string DisplayName, string Email, string Password, string PasswordConfirmation, bool AcceptedPolicies);
     [Fact(DisplayName = "登録関連APIは同じIPからの過剰な操作を制限する")]
     public async Task RegistrationEndpoints_ApplyIpRateLimit()
@@ -159,7 +194,8 @@ public class RegistrationTests
         var user = await users.FindByEmailAsync(email);
         if (user is not null) Assert.True((await users.DeleteAsync(user)).Succeeded);
     }
-    private static WebApplicationFactory<Program> CreateApp(string environment = "Development", bool relaxRateLimit = true) =>
+    private static WebApplicationFactory<Program> CreateApp(string environment = "Development", bool relaxRateLimit = true,
+        ConfirmationTransport? transport = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
@@ -172,10 +208,18 @@ public class RegistrationTests
                 var connection = new NpgsqlConnectionStringBuilder(connectionString);
                 if (connection.Host != "127.0.0.1" || connection.Port != 5434 || connection.Database != "review_ogiri_test")
                     throw new InvalidOperationException("Refusing to modify a non-test database.");
-                configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connectionString });
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = connectionString,
+                    ["Resend:ApiKey"] = transport is null ? null : "test-key",
+                    ["Resend:From"] = "no-reply@notify.example.test",
+                    ["Resend:SiteUrl"] = "https://site.example.test"
+                });
             });
             builder.ConfigureTestServices(services => {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                if (transport is not null)
+                    services.AddHttpClient<ConfirmationEmailSender>().ConfigurePrimaryHttpMessageHandler(() => transport);
                 // 入力パターンのテストがIP制限に左右されないよう、テストだけ許可数を増やす。
                 if (relaxRateLimit)
                 {
@@ -185,4 +229,17 @@ public class RegistrationTests
                 }
             });
         });
+
+    private sealed class ConfirmationTransport : HttpMessageHandler
+    {
+        public List<System.Text.Json.JsonElement> Messages { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("https://api.resend.com/emails", request.RequestUri?.AbsoluteUri);
+            Assert.Equal("Bearer test-key", request.Headers.Authorization?.ToString());
+            Messages.Add(await request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken));
+            return new HttpResponseMessage(Messages.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
+        }
+    }
 }
