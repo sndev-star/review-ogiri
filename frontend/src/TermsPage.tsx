@@ -1,4 +1,4 @@
-/** 未ログインでも登録前・退会後でも参照できる利用規約。問い合わせ先は確定後に差し替える。 */
+/** 未ログインでも登録前・退会後でも参照できる利用規約。 */
 export function TermsPage() {
   return <main className="page-shell review-shell terms-shell" aria-labelledby="terms-title">
     <h1 className="page-title" id="terms-title">利用規約</h1>
@@ -107,7 +107,7 @@ export function TermsPage() {
       <section aria-labelledby="terms-10">
         <h2 id="terms-10">第10条 問い合わせと削除依頼</h2>
         <ol>
-          <li>本サービスに関する問い合わせ、レビューや公式SNS上の紹介の削除依頼、権利侵害の申告は、利用登録の有無にかかわらず、以下のメールアドレスで受け付けます。<p className="terms-contact">問い合わせ用メールアドレス：準備中</p></li>
+          <li>本サービスに関する問い合わせ、レビューや公式SNS上の紹介の削除依頼、権利侵害の申告は、利用登録の有無にかかわらず、以下のメールアドレスで受け付けます。<p className="terms-contact">問い合わせ用メールアドレス：<a href="mailto:sankouninatta.support@gmail.com">sankouninatta.support@gmail.com</a></p></li>
           <li>登録中のアカウントに関する問い合わせは、原則として登録メールアドレスからご連絡ください。運営者は、必要に応じて登録メールアドレスへの返信などにより、依頼者の確認を行います。</li>
           <li>退会後のレビューや公式SNS上の紹介の削除依頼については、対象のURL、依頼内容および確認に必要な情報をお知らせください。運営者は、申告内容や確認できる情報に基づいて対応を判断します。</li>
           <li>投稿者本人からの依頼であることを合理的な方法で確認できない場合は、削除に応じられないことがあります。</li>
@@ -158,8 +158,8 @@ export function TermsPage() {
 
       <footer className="terms-metadata">
         <p>運営：「参考になった？」運営者</p>
-        <p>問い合わせ先：準備中</p>
-        <p>制定日：<time dateTime="2026-11-04">2026年11月4日</time></p>
+        <p>問い合わせ先：<a href="mailto:sankouninatta.support@gmail.com">sankouninatta.support@gmail.com</a></p>
+        <p>制定日：<time dateTime="2026-11-09">2026年11月9日</time></p>
       </footer>
     </article>
   </main>

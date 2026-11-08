@@ -67,7 +67,7 @@ export function PrivacyPolicyPage() {
         <h2>7. 開示等の請求と問い合わせ窓口</h2>
         <p>本人または代理人は、保有個人データの利用目的の通知、開示、訂正、利用停止、消去などを、法令に従って請求できます。下記の窓口に、請求の内容と対象となる情報をお知らせください。必要な範囲で本人または代理人であることを確認し、法令に従って対応します。</p>
         <p>運営者の氏名・住所は、ご本人からの求めに応じて遅滞なく回答します。個人情報の取扱いに関するお問い合わせや苦情も、同じ窓口で受け付けます。</p>
-        <p>運営：「参考になった？」運営者<br />問い合わせ用Gmailアドレス：準備中</p>
+        <p>運営：「参考になった？」運営者<br />問い合わせ用メールアドレス：<a href="mailto:sankouninatta.support@gmail.com">sankouninatta.support@gmail.com</a></p>
       </section>
 
       <section>
@@ -75,7 +75,7 @@ export function PrivacyPolicyPage() {
         <p>本ポリシーを変更する場合は、変更後の内容と適用開始日を本サービス上でお知らせします。法令上、本人の同意が必要な変更については、必要な手続を行います。</p>
       </section>
 
-      <footer className="terms-metadata"><p>制定日：未定</p></footer>
+      <footer className="terms-metadata"><p>制定日：<time dateTime="2026-11-09">2026年11月9日</time></p></footer>
     </article>
   </main>
 }
