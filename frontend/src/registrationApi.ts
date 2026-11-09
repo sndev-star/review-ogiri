@@ -44,3 +44,6 @@ async function post<T>(path: string, input: unknown): Promise<T> {
 export const register = (input: RegistrationInput) => post<ConfirmationResponse>('register', input)
 export const resendConfirmation = (email: string) => post<ConfirmationResponse>('resend-confirmation', { email: email.trim() })
 export const confirmEmail = (userId: string, token: string) => post<{ message: string }>('confirm-email', { userId, token })
+export const requestPasswordReset = (email: string) => post<{ message: string }>('forgot-password', { email: email.trim() })
+export const resetPassword = (userId: string, token: string, password: string, passwordConfirmation: string) =>
+  post<{ message: string }>('reset-password', { userId, token, password, passwordConfirmation })

@@ -28,6 +28,58 @@ async function fill() {
 beforeEach(() => window.history.replaceState({}, '', '/register'))
 afterEach(() => vi.unstubAllGlobals())
 
+it('ログイン画面のメールアドレスを引き継ぎ、再設定メールの共通案内を表示する', async () => {
+  window.history.replaceState({}, '', '/login')
+  const fetchMock = setup(() => Promise.resolve(response({ message: '再設定できるアカウントの場合、メールをお送りします。' })))
+  render(<App />)
+  await waitFor(() => expect(screen.getByLabelText('メールアドレス')).toBeEnabled())
+  await userEvent.type(screen.getByLabelText('メールアドレス'), 'member@example.test')
+  await userEvent.click(screen.getByRole('link', { name: 'パスワードをお忘れですか？' }))
+  expect(screen.getByLabelText('メールアドレス')).toHaveValue('member@example.test')
+  await userEvent.click(screen.getByRole('button', { name: '再設定メールを申請する' }))
+  expect(await screen.findByText('再設定できるアカウントの場合、メールをお送りします。')).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/forgot-password', expect.objectContaining({
+    body: JSON.stringify({ email: 'member@example.test' }),
+    headers: expect.objectContaining({ 'X-CSRF-TOKEN': 'test-csrf' }),
+  }))
+  expect(screen.getByRole('link', { name: '確認メールを再発行する' })).toHaveAttribute('href', '/verify-email')
+})
+
+it('再設定トークンをURLから除き、確認入力が一致した時だけ送信する', async () => {
+  window.history.replaceState({}, '', '/reset-password#userId=member&token=example')
+  const fetchMock = setup(() => Promise.resolve(response({ message: 'パスワードを再設定しました。' })))
+  render(<StrictMode><App /></StrictMode>)
+  expect(window.location.hash).toBe('')
+  const confirmation = screen.getByLabelText('新しいパスワード（確認）')
+  const password = screen.getByLabelText('新しいパスワード（8〜64文字）')
+  await userEvent.type(password, 'new-password')
+  await userEvent.type(confirmation, 'different')
+  expect(password).toHaveAttribute('type', 'password')
+  expect(confirmation).toHaveAttribute('type', 'password')
+  await userEvent.click(screen.getByRole('button', { name: '新しいパスワードを表示' }))
+  expect(password).toHaveAttribute('type', 'text')
+  expect(confirmation).toHaveAttribute('type', 'password')
+  await userEvent.click(screen.getByRole('button', { name: '新しいパスワード（確認）を表示' }))
+  await userEvent.click(screen.getByRole('button', { name: '新しいパスワードを隠す' }))
+  expect(password).toHaveAttribute('type', 'password')
+  expect(confirmation).toHaveAttribute('type', 'text')
+  expect(password).toHaveValue('new-password')
+  expect(confirmation).toHaveValue('different')
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/reset-password')).toBe(false)
+  const submit = screen.getByRole('button', { name: 'パスワードを再設定する' })
+  await userEvent.click(submit)
+  expect(screen.getByRole('alert')).toHaveTextContent('パスワードが一致しません。')
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/reset-password')).toBe(false)
+  await userEvent.clear(confirmation)
+  await userEvent.type(confirmation, 'new-password')
+  await userEvent.click(submit)
+  expect(await screen.findByText('パスワードを再設定しました。')).toBeInTheDocument()
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/reset-password', expect.objectContaining({
+    body: JSON.stringify({ userId: 'member', token: 'example', password: 'new-password', passwordConfirmation: 'new-password' }),
+  }))
+  expect(screen.getByRole('link', { name: 'ログインへ' })).toHaveAttribute('href', '/login')
+})
+
 it('未ログインでもフッターからプライバシーポリシーを読み、利用規約へ移動できる', async () => {
   setup()
   render(<App />)

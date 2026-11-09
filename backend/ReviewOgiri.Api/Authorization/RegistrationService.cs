@@ -100,17 +100,17 @@ public sealed class RegistrationService(UserManager<ApplicationUser> users, Conf
         new(link, "メールは送信していません。ローカル開発用の確認リンクを開いてください。");
 }
 
-/// <summary>確認メールの再発行間隔。期限後はキャッシュから除去して保持数を抑える。</summary>
+/// <summary>認証メールの発行間隔。期限後はキャッシュから除去して保持数を抑える。</summary>
 public sealed class ConfirmationCooldown(IMemoryCache cache)
 {
     private readonly object gate = new();
 
-    /// <summary>同じアドレスに対する発行権を60秒に一度だけ取得する。</summary>
-    public bool TryAcquire(string normalizedEmail)
+    /// <summary>メールの種類ごとに、同じアドレスへの発行権を60秒に一度だけ取得する。</summary>
+    public bool TryAcquire(string normalizedEmail, string purpose = "email-confirmation")
     {
         lock (gate)
         {
-            var key = "email-confirmation:" + normalizedEmail;
+            var key = purpose + ":" + normalizedEmail;
             if (cache.TryGetValue(key, out _)) return false;
             cache.Set(key, true, TimeSpan.FromSeconds(60));
             return true;

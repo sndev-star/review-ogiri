@@ -24,21 +24,26 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
         options.Password.RequireUppercase = false;
         options.Password.RequireNonAlphanumeric = false;
         options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
     })
     .AddEntityFrameworkStores<ReviewOgiriDbContext>()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName);
 
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
     options.TokenLifespan = TimeSpan.FromHours(24));
+builder.Services.Configure<PasswordResetTokenOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromMinutes(PasswordResetTokenProvider.ValidityMinutes));
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ConfirmationCooldown>();
 builder.Services.AddHttpClient<ConfirmationEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<RegistrationService>();
+builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<AccountService>();
-// 退会・パスワード変更前の他端末のCookieを、次のアクセスで無効にする。
+// 退会・パスワード変更・再設定前のCookieを、次のアクセスで無効にする。
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
-// 登録・確認の大量リクエストをIP単位で抑える。プロキシを導入する際は転送元の設定を見直す。
+// 登録・確認・再設定の大量リクエストをIP単位で抑える。プロキシを導入する際は転送元の設定を見直す。
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

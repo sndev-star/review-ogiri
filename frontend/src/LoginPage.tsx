@@ -76,6 +76,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
             {submitting ? 'ログイン中…' : 'ログインする'}
           </button>
         </form>
+        <Link className="auth-back" to="/forgot-password" state={{ email: email.trim() }}>パスワードをお忘れですか？</Link>
         <p className="auth-alternative">アカウントをお持ちでない方は<br /><Link to="/register">新規登録</Link></p>
         <Link className="auth-back" to="/topics">← お題一覧へ戻る</Link>
       </section>

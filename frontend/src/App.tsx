@@ -12,6 +12,7 @@ import { AdminTopicListPage } from './AdminTopicListPage'
 import { AdminTopicCreatePage } from './AdminTopicCreatePage'
 import { RegisterPage } from './RegisterPage'
 import { ConfirmEmailPage, VerifyEmailPage } from './EmailConfirmationPages'
+import { ForgotPasswordPage, ResetPasswordPage } from './PasswordResetPages'
 import { PageScroll } from './PageScroll'
 import { AdminTopicEditPage } from './AdminTopicEditPage'
 import { MyPage } from './MyPage'
@@ -82,6 +83,8 @@ function AppContent() {
         <Route path="/register" element={<RegisterPage currentUser={currentUser} authLoading={authLoading} />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />

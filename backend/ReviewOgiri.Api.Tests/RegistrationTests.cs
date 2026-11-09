@@ -162,6 +162,74 @@ public class RegistrationTests
         finally { await DeleteUser(app, email); }
     }
 
+    [Fact(DisplayName = "パスワード再設定に成功すると発行済みリンクと既存セッションが無効になる")]
+    public async Task PasswordReset_InvalidatesAllLinksAndOldSessionOnSuccess()
+    {
+        using var transport = new ConfirmationTransport(failFirst: false);
+        await using var app = CreateApp("Production", transport: transport);
+        using var client = app.CreateClient(new() { BaseAddress = new Uri("https://other.example.test") });
+        var email = $"reset-{Guid.NewGuid():N}@example.test";
+        const string oldPassword = "original-password";
+        const string newPassword = "replacement-password";
+
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = new ApplicationUser { UserName = email, Email = email, DisplayName = "再設定テスト" };
+            Assert.True((await users.CreateAsync(user, oldPassword)).Succeeded);
+
+            using var unconfirmed = await Post(client, "forgot-password", new { email });
+            using var unknown = await Post(client, "forgot-password", new { email = $"missing-{Guid.NewGuid():N}@example.test" });
+            Assert.Equal(HttpStatusCode.OK, unconfirmed.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+            var notice = await unknown.Content.ReadAsStringAsync();
+            Assert.Equal(notice, await unconfirmed.Content.ReadAsStringAsync());
+            Assert.Empty(transport.Messages);
+
+            Assert.True((await users.ConfirmEmailAsync(user, await users.GenerateEmailConfirmationTokenAsync(user))).Succeeded);
+            using var loggedIn = await Post(client, "login", new { email, password = oldPassword });
+            Assert.Equal(HttpStatusCode.OK, loggedIn.StatusCode);
+
+            var cache = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+            var cooldownKey = "password-reset:" + users.NormalizeEmail(email);
+            cache.Remove(cooldownKey);
+            using var first = await Post(client, "forgot-password", new { email });
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            Assert.Equal(notice, await first.Content.ReadAsStringAsync());
+            using var limited = await Post(client, "forgot-password", new { email = email.ToUpperInvariant() });
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            cache.Remove(cooldownKey);
+            using var second = await Post(client, "forgot-password", new { email });
+            Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+            Assert.Equal(2, transport.Messages.Count);
+            var links = transport.Messages.Select(payload =>
+                FromLink(Assert.Single(payload.GetProperty("text").GetString()!.Split('\n'),
+                    line => line.StartsWith("https://site.example.test/reset-password#")))).ToArray();
+
+            object ResetForm(ConfirmEmailRequest link, string confirmation) => new
+                { link.UserId, link.Token, password = newPassword, passwordConfirmation = confirmation };
+            using var mismatched = await Post(client, "reset-password", ResetForm(links[0], oldPassword));
+            Assert.Equal(HttpStatusCode.BadRequest, mismatched.StatusCode);
+            using var reset = await Post(client, "reset-password", ResetForm(links[0], newPassword));
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+            foreach (var link in links)
+            {
+                using var used = await Post(client, "reset-password", ResetForm(link, newPassword));
+                Assert.Equal(HttpStatusCode.BadRequest, used.StatusCode);
+            }
+
+            using var session = await client.GetAsync("/api/auth/me");
+            Assert.Equal(HttpStatusCode.Unauthorized, session.StatusCode);
+            using var oldLogin = await Post(client, "login", new { email, password = oldPassword });
+            Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+            using var newLogin = await Post(client, "login", new { email, password = newPassword });
+            Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+        }
+        finally { await DeleteUser(app, email); }
+    }
+
     private record Form(string DisplayName, string Email, string Password, string PasswordConfirmation, bool AcceptedPolicies);
     [Fact(DisplayName = "登録関連APIは同じIPからの過剰な操作を制限する")]
     public async Task RegistrationEndpoints_ApplyIpRateLimit()
@@ -230,7 +298,7 @@ public class RegistrationTests
             });
         });
 
-    private sealed class ConfirmationTransport : HttpMessageHandler
+    private sealed class ConfirmationTransport(bool failFirst = true) : HttpMessageHandler
     {
         public List<System.Text.Json.JsonElement> Messages { get; } = [];
 
@@ -239,7 +307,7 @@ public class RegistrationTests
             Assert.Equal("https://api.resend.com/emails", request.RequestUri?.AbsoluteUri);
             Assert.Equal("Bearer test-key", request.Headers.Authorization?.ToString());
             Messages.Add(await request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken));
-            return new HttpResponseMessage(Messages.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
+            return new HttpResponseMessage(failFirst && Messages.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
         }
     }
 }
