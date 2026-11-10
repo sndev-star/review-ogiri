@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -228,6 +229,84 @@ public class RegistrationTests
             Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
         }
         finally { await DeleteUser(app, email); }
+    }
+
+    [Fact(DisplayName = "管理者の手動整理は対象だけを削除し、確認済み・登録日時不明のアカウントを保持する")]
+    public async Task Cleanup_DeletesOnlyEligibleUsersAndAllowsReregistration()
+    {
+        await using var app = CreateApp();
+        using var admin = app.CreateClient();
+        using var anonymous = app.CreateClient();
+        using var member = app.CreateClient();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReviewOgiriDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var suffix = Guid.NewGuid().ToString("N");
+        var email = $"cleanup-{suffix}@example.test";
+        var adminEmail = $"cleanup-admin-{suffix}@example.test";
+        var memberEmail = $"cleanup-member-{suffix}@example.test";
+        var confirmedEmail = $"cleanup-confirmed-{suffix}@example.test";
+        var unknownDateEmail = $"cleanup-unknown-{suffix}@example.test";
+        var recentEmail = $"cleanup-recent-{suffix}@example.test";
+        const string endpoint = "/api/admin/unconfirmed-accounts";
+        // テスト専用DBで、このテストが設定した過去の日時に限り削除する。
+        var cutoff = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        async Task<ApplicationUser> Create(string address, DateTimeOffset? date, bool confirmed)
+        {
+            var user = new ApplicationUser { UserName = address, Email = address, DisplayName = "整理テスト",
+                EmailConfirmed = confirmed, RegisteredAt = date };
+            Assert.True((await users.CreateAsync(user, "aaaaaaaa")).Succeeded);
+            return user;
+        }
+
+        async Task<HttpResponseMessage> Cleanup(DateTimeOffset date)
+        {
+            var csrf = await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/auth/csrf");
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint + "/cleanup")
+                { Content = JsonContent.Create(new { cutoff = date }) };
+            request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+            return await admin.SendAsync(request);
+        }
+
+        try
+        {
+            var adminUser = await Create(adminEmail, cutoff, true);
+            Assert.True((await users.AddToRoleAsync(adminUser, AuthorizationPolicies.AdminRole)).Succeeded);
+            await Create(memberEmail, cutoff, true);
+            var eligibleBeforeConfirmation = await Create(confirmedEmail, cutoff, false);
+            await Create(unknownDateEmail, null, false);
+            await Create(recentEmail, DateTimeOffset.UtcNow.AddDays(-6), false);
+            using var registration = await Post(anonymous, "register", Input(email));
+            Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+            var stored = await db.Users.AsNoTracking().SingleAsync(user => user.Email == email);
+            Assert.NotNull(stored.RegisteredAt);
+            await db.Users.Where(user => user.Id == stored.Id).ExecuteUpdateAsync(set => set.SetProperty(user => user.RegisteredAt, cutoff));
+
+            Assert.Equal(HttpStatusCode.OK, (await Post(admin, "login", new { email = adminEmail, password = "aaaaaaaa" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Post(member, "login", new { email = memberEmail, password = "aaaaaaaa" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(endpoint + "/cleanup", new { cutoff })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Cleanup(DateTimeOffset.UtcNow)).StatusCode);
+
+            var preview = await admin.GetFromJsonAsync<System.Text.Json.JsonElement>(endpoint);
+            Assert.True(preview.GetProperty("eligibleCount").GetInt32() >= 2);
+            Assert.True((await users.ConfirmEmailAsync(eligibleBeforeConfirmation,
+                await users.GenerateEmailConfirmationTokenAsync(eligibleBeforeConfirmation))).Succeeded);
+            using var deleted = await Cleanup(cutoff);
+            Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+            Assert.Equal(1, (await deleted.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("deletedCount").GetInt32());
+            Assert.False(await db.Users.AnyAsync(user => user.Email == email));
+            Assert.Equal(5, await db.Users.CountAsync(user => user.Email != email && user.Email!.EndsWith(suffix + "@example.test")));
+            using var again = await Post(anonymous, "register", Input(email));
+            Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+        }
+        finally
+        {
+            foreach (var address in new[] { email, adminEmail, memberEmail, confirmedEmail, unknownDateEmail, recentEmail })
+                await DeleteUser(app, address);
+        }
     }
 
     private record Form(string DisplayName, string Email, string Password, string PasswordConfirmation, bool AcceptedPolicies);

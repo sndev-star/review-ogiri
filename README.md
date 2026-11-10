@@ -30,7 +30,7 @@
 - お題別のレビュー一覧API・画面（新着順／人気順・6件ずつ）とお題詳細の平均評価・件数
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト162件
+- Vitest・React Testing Libraryの画面テスト163件
 - 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。「投稿したレビューを見る」から本人の公開プロフィール、「アカウント設定」から設定画面へ遷移
 - アカウント設定・パスワード変更・確認付き退会（認証情報・個人情報・本人が押した票を削除し、レビューと受けた票は保持）
 - 公開プロフィール画面・取得API（未ログイン閲覧、新着順・10件ずつの投稿レビュー、本人の編集導線、退会済み表示）
@@ -112,6 +112,7 @@ npm --prefix ./frontend run dev
 - 新規登録：http://localhost:5174/register
 - お題管理：http://localhost:5174/admin/topics （管理者のみ）
 - 非公開レビュー管理：http://localhost:5174/admin/reviews （管理者のみ）
+- 未確認アカウントの整理：http://localhost:5174/admin/unconfirmed-accounts （管理者のみ）
 - API起動確認：http://localhost:5275/health （`Healthy`が正常。DB・Azuriteの正常性は確認しません）
 
 お題一覧・詳細画面はAPIからDB・Azuriteのお題情報と画像を取得します。画面を確認する際はDockerとAPIも起動してください。`/health`はDB・Azuriteの状態を確認しません。

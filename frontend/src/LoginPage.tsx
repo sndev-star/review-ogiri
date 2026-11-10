@@ -15,7 +15,7 @@ export function LoginPage({ currentUser, authLoading, authError, onLogin }: Prop
   const location = useLocation()
   const requested = (location.state as { returnTo?: unknown } | null)?.returnTo
   // 戻り先は既知の画面とレビュー一覧のページ番号に限定し、外部URLを受け入れない。
-  const returnTo = typeof requested === 'string' && /^(?:\/mypage(?:\/profile\/edit|\/account(?:\/password)?)?|\/topics\/[1-9]\d*(?:\?(?:page=[1-9]\d*(?:&sort=(?:newest|popular))?|sort=(?:newest|popular)(?:&page=[1-9]\d*)?)|\/reviews\/new)?|\/reviews\/[1-9]\d*(?:\/edit)?|\/admin\/(?:topics(?:\/new|\/[1-9]\d*\/edit)?|reviews(?:\/[1-9]\d*)?))$/.test(requested) ? requested : '/topics'
+  const returnTo = typeof requested === 'string' && /^(?:\/mypage(?:\/profile\/edit|\/account(?:\/password)?)?|\/topics\/[1-9]\d*(?:\?(?:page=[1-9]\d*(?:&sort=(?:newest|popular))?|sort=(?:newest|popular)(?:&page=[1-9]\d*)?)|\/reviews\/new)?|\/reviews\/[1-9]\d*(?:\/edit)?|\/admin\/(?:topics(?:\/new|\/[1-9]\d*\/edit)?|reviews(?:\/[1-9]\d*)?|unconfirmed-accounts))$/.test(requested) ? requested : '/topics'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)

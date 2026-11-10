@@ -39,6 +39,7 @@ builder.Services.AddSingleton<ConfirmationCooldown>();
 builder.Services.AddHttpClient<ConfirmationEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<RegistrationService>();
+builder.Services.AddScoped<UnconfirmedAccountCleanup>();
 builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<AccountService>();
 // 退会・パスワード変更・再設定前のCookieを、次のアクセスで無効にする。

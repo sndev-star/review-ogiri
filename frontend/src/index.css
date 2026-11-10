@@ -202,6 +202,7 @@ h1, h2, h3, p { margin-top: 0; }
 .admin-primary-link:hover { background: #c95632; }
 .admin-count { margin-bottom: 16px; color: #777a73; font-size: 13px; }
 .admin-topic-list { border-top: 1px solid #dedbd4; }
+.admin-cleanup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .admin-review-list { list-style: none; padding: 0; }
 .admin-review-list h2 a { text-decoration: underline; text-underline-offset: 3px; }
 .admin-topic-row { display: flex; align-items: center; gap: 20px; padding: 16px 0; border-bottom: 1px solid #dedbd4; }

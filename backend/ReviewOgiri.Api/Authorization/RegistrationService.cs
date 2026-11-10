@@ -30,7 +30,7 @@ public sealed class RegistrationService(UserManager<ApplicationUser> users, Conf
         if (errors.Count > 0) return new(null, errors);
 
         // 表示名とログインIDを分離する。メールをUserNameにも使い、DBの一意制約で同時登録を防ぐ。
-        var user = new ApplicationUser { UserName = email, Email = email, DisplayName = name };
+        var user = new ApplicationUser { UserName = email, Email = email, DisplayName = name, RegisteredAt = DateTimeOffset.UtcNow };
         IdentityResult result;
         try { result = await users.CreateAsync(user, request.Password); }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException

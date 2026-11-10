@@ -52,7 +52,10 @@ export function AdminTopicListPage({ onLeaveGuardChange }: { onLeaveGuardChange?
         <div><p className="eyebrow"><span className="eyebrow-line" /> ADMIN</p><h1 className="page-title">お題管理</h1></div>
         <Link className="admin-primary-link" to="/admin/topics/new">お題を新規登録</Link>
       </div>
-      <Link className="confirmation-link" to="/admin/reviews">非公開レビューを管理する →</Link>
+      <nav className="admin-cleanup-actions" aria-label="管理メニュー">
+        <Link className="confirmation-link" to="/admin/reviews">非公開レビューを管理する →</Link>
+        <Link className="confirmation-link" to="/admin/unconfirmed-accounts">未確認アカウントの整理 →</Link>
+      </nav>
       {searchParams.get('created') === '1' && <p className="form-success" role="status">お題を登録しました。</p>}
       {searchParams.get('updated') === '1' && <p className="form-success" role="status">お題を更新しました。</p>}
       {searchParams.get('deleted') === '1' && <p className="form-success" role="status">お題を削除しました。</p>}
