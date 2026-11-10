@@ -26,7 +26,8 @@ public sealed class ReviewCreationService(ReviewOgiriDbContext db)
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (topic is null) return new(ReviewCreationStatus.TopicNotFound);
 
-        if (await db.Reviews.AnyAsync(review => review.TopicId == topicId && review.AuthorId == authorId, cancellationToken))
+        // お題はロック取得時に公開状態を検証済み。非公開レビューも投稿済みとして扱う。
+        if (await db.Reviews.IgnoreQueryFilters().AnyAsync(review => review.TopicId == topicId && review.AuthorId == authorId, cancellationToken))
             return Duplicate();
 
         var review = new Review { TopicId = topicId, AuthorId = authorId, Rating = request.Rating!.Value, Title = title, Body = body };

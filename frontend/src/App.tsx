@@ -9,6 +9,7 @@ import { TopicListPage } from './TopicListPage'
 import { TopicDetailPage } from './TopicDetailPage'
 import { SiteHeader } from './TopicUI'
 import { AdminTopicListPage } from './AdminTopicListPage'
+import { AdminReviewDetailPage, AdminReviewListPage } from './AdminReviewPages'
 import { AdminTopicCreatePage } from './AdminTopicCreatePage'
 import { RegisterPage } from './RegisterPage'
 import { ConfirmEmailPage, VerifyEmailPage } from './EmailConfirmationPages'
@@ -90,6 +91,8 @@ function AppContent() {
         <Route path="/admin/topics" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicListPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="/admin/topics/new" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicCreatePage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
         <Route path="/admin/topics/:id/edit" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminTopicEditPage onLeaveGuardChange={onLeaveGuardChange} /></AdminOnly>} />
+        <Route path="/admin/reviews" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminReviewListPage /></AdminOnly>} />
+        <Route path="/admin/reviews/:id" element={<AdminOnly currentUser={currentUser} authLoading={authLoading} authError={authError}><AdminReviewDetailPage /></AdminOnly>} />
         <Route path="*" element={<Navigate to="/topics" replace />} />
       </Routes>
       <footer className="site-footer">

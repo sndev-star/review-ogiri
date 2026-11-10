@@ -6,6 +6,7 @@ import { getTopic, type TopicDetail } from './topicsApi'
 import type { CurrentUser } from './authApi'
 import { ReviewAction } from './ReviewAction'
 import { HelpfulVoteButton } from './HelpfulVoteButton'
+import { ReviewHideControl } from './AdminReviewPages'
 
 type AuthState = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean }
 
@@ -27,11 +28,13 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
   }, [id])
   const created = (location.state as { created?: boolean } | null)?.created
   const updated = (location.state as { updated?: boolean } | null)?.updated
+  const restored = (location.state as { restored?: boolean } | null)?.restored
   return <main className="page-shell review-shell review-detail-shell">
     {/* 見た目はお題カードから始め、読み上げではページの役割を伝える。 */}
     <h1 className="page-title visually-hidden">ユーザーレビュー</h1>
     {created && <p className="form-success" role="status">レビューを投稿しました。</p>}
     {updated && <p className="form-success" role="status">レビューを更新しました。</p>}
+    {restored && <p className="form-success" role="status">レビューを公開に戻しました。</p>}
     {error ? <p className="status-message" role="alert">レビューを読み込めませんでした。<button onClick={() => window.location.reload()}>再読み込み</button></p>
       : review === undefined ? <p className="status-message" role="status">レビューを読み込んでいます…</p>
         : review === null ? <div className="not-found"><p>レビューが見つかりません。</p><Link to="/topics">お題一覧へ戻る →</Link></div>
@@ -43,6 +46,7 @@ function ReviewDetailContent({ id, ...auth }: { id: string } & AuthState) {
               <div className="review-body">{review.body}</div>
               <HelpfulVoteButton review={review} {...auth} />
             </article>
+            {!auth.authLoading && !auth.authError && auth.currentUser?.isAdmin && <ReviewHideControl review={review} />}
             <Link className="back-link" to={`/topics/${review.topicId}`}>← 「{review.topicName}」のお題へ戻る</Link>
           </>}
   </main>

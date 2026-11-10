@@ -45,10 +45,10 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
             helpful.Count, helpful.HasVoted, voterId is not null && review.AuthorId != voterId));
     }
 
-    /// <summary>認証ユーザーが対象のお題に投稿したレビューIDを返す。</summary>
+    /// <summary>認証ユーザーの投稿IDと運営による非公開状態を返す。</summary>
     /// <param name="topicId">お題ID。</param>
     /// <param name="cancellationToken">中断トークン。</param>
-    /// <returns>ID、未投稿または非公開なら404、未認証・退会済み・未確認なら401。</returns>
+    /// <returns>本人の投稿状況。未投稿またはお題が非公開なら404、未認証・退会済み・未確認なら401。</returns>
     [Authorize]
     [HttpGet("api/topics/{topicId:int:min(1)}/reviews/mine")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -57,8 +57,11 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
         // 他人のIDを入力として受けず、Cookieの本人情報で取得範囲を制限する。
         var user = await users.GetUserAsync(User);
         if (user is null || user.DeletedAt is not null || !user.EmailConfirmed) return Unauthorized();
-        var id = await db.Reviews.AsNoTracking().Where(review => review.TopicId == topicId && review.AuthorId == user.Id)
-            .Select(review => (int?)review.Id).SingleOrDefaultAsync(cancellationToken);
-        return id is null ? NotFound() : Ok(new { id });
+        var mine = await db.Reviews.IgnoreQueryFilters().AsNoTracking()
+            .Where(review => review.TopicId == topicId && review.AuthorId == user.Id
+                && review.Topic.DeletedAt == null && review.Topic.IsPublished)
+            .Select(review => new { review.Id, IsHidden = review.HiddenAt != null })
+            .SingleOrDefaultAsync(cancellationToken);
+        return mine is null ? NotFound() : Ok(mine);
     }
 }

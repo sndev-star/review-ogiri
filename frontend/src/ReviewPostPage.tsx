@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type { CurrentUser } from './authApi'
 import { getTopic, type TopicDetail } from './topicsApi'
-import { createReview, deleteReview, getMyReviewId, updateReview, ReviewApiError, type ReviewFields, type ReviewDetail } from './reviewsApi'
+import { createReview, deleteReview, getMyReview, updateReview, ReviewApiError, type MyReview, type ReviewFields, type ReviewDetail } from './reviewsApi'
 
 type LeaveGuardChange = (guard: (() => boolean) | null) => void
 type Props = { currentUser: CurrentUser | null; authLoading: boolean; authError: boolean; onLeaveGuardChange: LeaveGuardChange }
@@ -18,13 +18,13 @@ export function ReviewPostPage({ currentUser, authLoading, authError, onLeaveGua
 
 function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuardChange: LeaveGuardChange }) {
   const [topic, setTopic] = useState<TopicDetail | null>()
-  const [mine, setMine] = useState<number | null>(null)
+  const [mine, setMine] = useState<MyReview | null>(null)
   const [loadError, setLoadError] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     if (!/^[1-9]\d*$/.test(id)) return () => controller.abort()
-    Promise.all([getTopic(id, controller.signal), getMyReviewId(Number(id), controller.signal)])
-      .then(([value, reviewId]) => { setTopic(value); setMine(reviewId) })
+    Promise.all([getTopic(id, controller.signal), getMyReview(Number(id), controller.signal)])
+      .then(([value, review]) => { setTopic(value); setMine(review) })
       .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
     return () => controller.abort()
   }, [id])
@@ -35,7 +35,9 @@ function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuar
       : topic === null || !/^[1-9]\d*$/.test(id) ? <div className="not-found"><p>お題が見つかりません。</p><Link to="/topics">お題一覧へ戻る →</Link></div>
         : topic === undefined ? <p className="status-message" role="status">お題を読み込んでいます…</p>
           : <><ReviewTopic topic={topic} />{mine !== null
-            ? <div className="form-notice"><p>このお題には投稿済みです。</p><Link to={`/reviews/${mine}/edit`}>レビューを編集する</Link><br /><Link to={`/reviews/${mine}`}>投稿したレビューを見る →</Link></div>
+            ? <div className="form-notice">{mine.isHidden
+              ? <p>このお題への投稿は非公開になっています。同じお題への再投稿はできません。</p>
+              : <><p>このお題には投稿済みです。</p><Link to={`/reviews/${mine.id}/edit`}>レビューを編集する</Link><br /><Link to={`/reviews/${mine.id}`}>投稿したレビューを見る →</Link></>}</div>
             : <ReviewForm topic={topic} onLeaveGuardChange={onLeaveGuardChange} />}</>}
   </main>
 }
@@ -55,7 +57,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [expired, setExpired] = useState(false)
-  const [conflictId, setConflictId] = useState<number | null>(null)
+  const [conflictReview, setConflictReview] = useState<MyReview | null>(null)
   const [editConflict, setEditConflict] = useState(false)
   const sending = useRef(false)
   const saved = useRef(false)
@@ -104,7 +106,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (sending.current || expired || conflictId !== null || editConflict || (review && !dirty)) return
+    if (sending.current || expired || conflictReview !== null || editConflict || (review && !dirty)) return
     const next: Partial<Record<ReviewFields, string>> = {}
     if (!rating) next.Rating = '星評価を選択してください'
     if (!title.trim()) next.Title = 'タイトルを入力してください。'
@@ -131,8 +133,9 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
         else if (cause.status === 409) {
           setMessage('このお題には投稿済みです。入力内容は保存されていません。')
           // 別タブの投稿と競合した場合も、既存レビューを上書きせず閲覧へ案内する。
-          const mine = await getMyReviewId(topic.id).catch(() => null)
-          setConflictId(mine)
+          const mine = await getMyReview(topic.id).catch(() => null)
+          if (mine?.isHidden) setMessage('このお題への投稿は非公開になっています。同じお題への再投稿はできません。')
+          setConflictReview(mine)
         } else setMessage(Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : `${review ? '保存' : '投稿'}できませんでした。時間をおいて再度お試しください。`)
       } else setMessage(`${review ? '保存' : '投稿'}できませんでした。通信状態を確認して再度お試しください。`)
     } finally { sending.current = false; setSubmitting(false) }
@@ -169,12 +172,12 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
     {message && <p className="form-error" role="alert">{message}</p>}
     {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: returnPath, reauthenticate: true }}>再ログインする</Link>}
     {editConflict && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。最新のレビューを読み込みますか？')) window.location.reload() }}>最新のレビューを再読み込み</button>}
-    {conflictId !== null && <Link className="confirmation-link" to={`/reviews/${conflictId}`}>投稿したレビューを見る →</Link>}
+    {conflictReview && !conflictReview.isHidden && <Link className="confirmation-link" to={`/reviews/${conflictReview.id}`}>投稿したレビューを見る →</Link>}
     <div className={review ? 'review-edit-actions' : undefined}>
       {review && <button className="topic-delete-button review-delete-button" type="button" disabled={submitting || expired || editConflict} onClick={handleDelete}>{deleting ? '削除中…' : 'レビューを削除'}</button>}
       <div className="topic-form-actions">
         <Link className="admin-cancel-link" to={review ? `/reviews/${review.id}` : `/topics/${topic.id}`} aria-disabled={submitting} onClick={event => { if (submitting) event.preventDefault() }}>キャンセル</Link>
-        <button className="auth-submit" type="submit" disabled={submitting || expired || conflictId !== null || editConflict || Boolean(review && !dirty)}>{submitting && !deleting ? (review ? '保存中…' : '投稿中…') : (review ? '変更を保存する' : 'レビューを投稿する')}</button>
+        <button className="auth-submit" type="submit" disabled={submitting || expired || conflictReview !== null || editConflict || Boolean(review && !dirty)}>{submitting && !deleting ? (review ? '保存中…' : '投稿中…') : (review ? '変更を保存する' : 'レビューを投稿する')}</button>
       </div>
     </div>
   </form>

@@ -52,11 +52,18 @@ export async function createReview(topicId: number, input: ReviewInput): Promise
   return ((await response.json()) as { id: number }).id
 }
 
-export async function getMyReviewId(topicId: number, signal?: AbortSignal): Promise<number | null> {
+export type MyReview = { id: number; isHidden: boolean }
+
+export async function getMyReview(topicId: number, signal?: AbortSignal): Promise<MyReview | null> {
   const response = await fetch(`/api/topics/${topicId}/reviews/mine`, { credentials: 'same-origin', cache: 'no-store', signal })
   if (response.status === 404) return null
   if (!response.ok) throw new ReviewApiError(response.status)
-  return ((await response.json()) as { id: number }).id
+  return (await response.json()) as MyReview
+}
+
+export async function getMyReviewId(topicId: number, signal?: AbortSignal): Promise<number | null> {
+  const review = await getMyReview(topicId, signal)
+  return review && !review.isHidden ? review.id : null
 }
 
 /** 本人のレビューを更新する。編集開始時の更新日時も送り、古い内容の上書きを防ぐ。 */

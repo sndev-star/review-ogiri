@@ -16,6 +16,7 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
     public DbSet<TopicTag> TopicTags => Set<TopicTag>();
 
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<ReviewModerationEvent> ReviewModerationEvents => Set<ReviewModerationEvent>();
 
     public DbSet<ReviewHelpfulVote> ReviewHelpfulVotes => Set<ReviewHelpfulVote>();
 
@@ -78,8 +79,15 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(review => review.Author).WithMany().HasForeignKey(review => review.AuthorId)
                 .OnDelete(DeleteBehavior.Restrict);
-            // 投稿者が退会してもレビューは残す。非公開・削除済みのお題を公開取得・集計から除く。
-            entity.HasQueryFilter(review => review.Topic.DeletedAt == null && review.Topic.IsPublished);
+            // 非公開レビューは投稿枠を残し、通常の公開取得・集計・本人操作から除外する。
+            entity.HasQueryFilter(review => review.HiddenAt == null && review.Topic.DeletedAt == null && review.Topic.IsPublished);
+        });
+
+        builder.Entity<ReviewModerationEvent>(entity =>
+        {
+            entity.Property(value => value.Reason).HasMaxLength(500);
+            entity.HasIndex(value => new { value.ReviewId, value.Id });
+            // 本人による物理削除後も運営の操作履歴は参照IDとともに残す。
         });
 
         builder.Entity<ReviewHelpfulVote>(entity =>
@@ -95,8 +103,8 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
             // 退会は論理的な無効化と票の明示削除で扱い、不用意なユーザー削除を防ぐ。
             entity.HasOne(vote => vote.Voter).WithMany().HasForeignKey(vote => vote.VoterId)
                 .OnDelete(DeleteBehavior.Restrict);
-            // お題の非公開・論理削除では票を保持し、通常の取得・集計からだけ除く。
-            entity.HasQueryFilter(vote => vote.Review.Topic.DeletedAt == null && vote.Review.Topic.IsPublished);
+            // レビューやお題を非公開にしても票を保持し、通常の取得・集計からだけ除く。
+            entity.HasQueryFilter(vote => vote.Review.HiddenAt == null && vote.Review.Topic.DeletedAt == null && vote.Review.Topic.IsPublished);
         });
 
         builder.Entity<TopicTag>(entity =>
