@@ -6,6 +6,8 @@ using ReviewOgiri.Api.Data;
 using ReviewOgiri.Api.Topics;
 using ReviewOgiri.Api.Reviews;
 using System.Threading.RateLimiting;
+using ReviewOgiri.Api.Sharing;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -106,6 +108,8 @@ builder.Services.AddScoped<ReviewDeletionService>();
 builder.Services.AddScoped<ReviewHelpfulVoteService>();
 builder.Services.AddScoped<ReviewModerationService>();
 builder.Services.AddScoped<InitialAdminCreator>();
+builder.Services.AddScoped<PageMetadataService>();
+builder.Services.AddSingleton<SiteHtmlService>();
 
 // 通常起動やテスト実行でDB・Blobを初期化しないよう、専用引数と開発環境に限定する。
 if (args.Contains("--check-infrastructure"))
@@ -165,6 +169,16 @@ if (args.Contains("--create-initial-admin"))
     return;
 }
 
+// index.htmlは必ずメタ情報を埋め込んで返す。静的配信は画像・CSS・JSだけを担当する。
+var siteFiles = app.Services.GetRequiredService<SiteHtmlService>();
+if (Directory.Exists(siteFiles.RootPath))
+{
+    var provider = new PhysicalFileProvider(siteFiles.RootPath);
+    app.Lifetime.ApplicationStopped.Register(provider.Dispose);
+    app.UseWhen(context => context.Request.Path != "/index.html", branch =>
+        branch.UseStaticFiles(new StaticFileOptions { FileProvider = provider }));
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -172,6 +186,7 @@ app.UseRateLimiter();
 // 起動確認用。ここではDB・Blobの状態まで検証しない。
 app.MapHealthChecks("/health");
 app.MapControllers();
+app.MapSitePages();
 
 app.Run();
 

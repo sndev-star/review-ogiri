@@ -1,5 +1,33 @@
 # ローカルのDB・画像保存基盤
 
+## OGPとReactの同梱配信を確認する
+
+通常の画面開発は従来どおりViteの5174番を使います。SNSが読む初回HTMLはASP.NET Coreで生成するため、OGPを確認するときはリポジトリ直下で次を実行します。
+
+```powershell
+npm --prefix ./frontend run build
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http
+```
+
+既にAPIが起動している場合は停止して再起動します。`http://localhost:5275/topics`などを直接開き、ページのソースに`og:*`・`twitter:*`があることを確認します。お題・レビュー・プロフィールではDB、さらにお題画像を使うページではAzuriteも必要です。Viteの5174番でも画面遷移後のメタ情報は更新しますが、初回HTMLへの埋め込みは行いません。
+
+Developmentの公開オリジンは既定で`http://localhost:5275`です。HTTPSの検証用ドメインなどを使用する場合は、API起動前にそのターミナルの環境変数`Site__PublicOrigin`へ設定します。
+
+本番用成果物は次の順で作成します。
+
+```powershell
+npm --prefix ./frontend run build
+dotnet publish ./backend/ReviewOgiri.Api -c Release -o ./artifacts/publish
+```
+
+ReactのHTML・JS・CSSと画像が発行先の`wwwroot`へコピーされます。フロントエンド成果物がない場合は発行をエラーにします。フロントエンドを変更した場合は必ず再ビルドしてから発行します。
+
+本番のアプリ設定では、既存のDB・Blob・メール設定に加えて`Site__PublicOrigin`を設定します。値は`https://sankouninatta.com`のようなHTTPSオリジンのみとし、パス・クエリ・フラグメント・認証情報を含めません。メール内リンク用の`Resend__SiteUrl`とも揃えます。本番で未設定・不正な場合はメタ情報を生成せずエラーにし、受信したHostヘッダーで補完しません。
+
+OGP関連のバックエンドテストもビルド済みのReact成果物を使用します。`npm --prefix ./frontend run build`後に`dotnet test ReviewOgiri.slnx -c Release --filter 'FullyQualifiedName~PageMetadataTests|FullyQualifiedName~ImageDimensionsTests'`で、初回HTML・本番モードの配信・公開範囲・画像寸法を確認できます。方針と公開後の確認事項は[OGP方針](ogp.md)を参照してください。
+
+## DB・画像保存基盤の起動
+
 Docker Desktop起動後、リポジトリ直下で実行します。
 
 ```powershell

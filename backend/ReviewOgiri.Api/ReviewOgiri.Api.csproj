@@ -14,4 +14,16 @@
     </PackageReference>
     <PackageReference Include="Azure.Storage.Blobs" Version="12.29.1" />
   </ItemGroup>
+  <!-- Reactは先にビルドし、発行時にその成果物だけを同梱する。Nodeやソースを本番へ持ち込まない。 -->
+  <Target Name="IncludeFrontendForPublish" BeforeTargets="ComputeFilesToPublish">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../../frontend/dist/index.html')"
+           Text="発行前に npm --prefix ./frontend run build を実行してください。" />
+    <ItemGroup>
+      <FrontendDistFiles Include="$(MSBuildProjectDirectory)/../../frontend/dist/**/*" />
+      <ResolvedFileToPublish Include="@(FrontendDistFiles)">
+        <RelativePath>wwwroot/%(FrontendDistFiles.RecursiveDir)%(FrontendDistFiles.Filename)%(FrontendDistFiles.Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

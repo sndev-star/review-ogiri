@@ -7,7 +7,7 @@
 管理者によるお題登録・公開画面と、一般ユーザーの登録・ローカルでのメール確認、レビュー投稿と個別レビュー閲覧まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト77件（全体実行で既存のDB接続エラー1件あり。詳細は開発状況を参照）
+- APIの起動確認用`/health`とxUnitテスト109件（旧DBへの初期データ投入を修正し、対象7件は成功。全体実行は108件成功・DB読み取りエラー1件。詳細は[検証記録](docs/backend-test-investigation-2026-11-12.md)を参照）
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 初期管理者を対話型端末から一度だけ作成する専用コマンド
@@ -30,7 +30,9 @@
 - お題別のレビュー一覧API・画面（新着順／人気順・6件ずつ）とお題詳細の平均評価・件数
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト163件
+- Vitest・React Testing Libraryの画面テスト167件
+- ページ別OGP・Xカード・ページタイトル・説明文、操作ページのnoindex、初回HTMLへの埋め込みと画面遷移時の更新
+- Reactのビルド成果物をASP.NET Coreへ同梱して配信する発行処理
 - 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。「投稿したレビューを見る」から本人の公開プロフィール、「アカウント設定」から設定画面へ遷移
 - アカウント設定・パスワード変更・確認付き退会（認証情報・個人情報・本人が押した票を削除し、レビューと受けた票は保持）
 - 公開プロフィール画面・取得API（未ログイン閲覧、新着順・10件ずつの投稿レビュー、本人の編集導線、退会済み表示）
@@ -40,7 +42,7 @@
 
 画面遷移とページ番号の切り替えでは先頭へスクロールします。ブラウザーの「戻る・進む」では、同じアプリを開いている間の履歴ごとの位置を復元します。API・画像の読み込みで画面が伸びる場合も復元を再試行し、ユーザーが操作したら自動移動を止めます。
 
-Resendによる確認メール送信に対応しています。レビュー詳細には「参考になった」の票数と投票・取消を追加済みで、他のレビューのランダム表示などは今後追加します。利用規約は`/terms`に本文を追加済みです。問い合わせ用メールアドレスは利用規約とプライバシーポリシーに掲載しています。プライバシーポリシーは `/privacy` に初回公開向けの案を掲載しています。本番向けのReact同梱配信、GitHub Actionsも未設定です。
+Resendによる確認メール送信に対応しています。レビュー詳細には「参考になった」の票数と投票・取消を追加済みで、他のレビューのランダム表示などは今後追加します。利用規約は`/terms`に本文を追加済みです。問い合わせ用メールアドレスは利用規約とプライバシーポリシーに掲載しています。プライバシーポリシーは `/privacy` に初回公開向けの案を掲載しています。本番環境への設定・デプロイ、GitHub Actionsは未実施です。
 
 ## 技術構成
 
@@ -84,6 +86,8 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-
 
 現在の進捗と次の作業は[開発状況](docs/development-status.md)を参照してください。
 
+ページ別の共有情報と共通画像は[OGP方針](docs/ogp.md)、OGP確認・発行・公開オリジンの設定は[ローカル開発ガイド](docs/local-development.md#ogpとreactの同梱配信を確認する)を参照してください。本番では`Site__PublicOrigin`にHTTPSの公開オリジンを設定します。
+
 ## 日常の起動・停止
 
 DB・画像保存基盤を起動します。
@@ -124,14 +128,14 @@ API・フロントエンドは各ターミナルで`Ctrl+C`、Dockerは`docker c
 リポジトリのルートで実行します。
 
 ```powershell
-dotnet build ReviewOgiri.slnx
-dotnet test ReviewOgiri.slnx
 npm --prefix ./frontend run build
+dotnet build ReviewOgiri.slnx -c Release
+dotnet test ReviewOgiri.slnx -c Release
 npm --prefix ./frontend run lint
 npm --prefix ./frontend test
 ```
 
-バックエンドテストはテスト専用DBとAzuriteのテスト用Blobコンテナを使用するため、`docker compose up -d --wait`で両方を起動してから実行します。APIのHTTPテストでは画像保存先をテスト用実装に置き換え、画像保存のテストでは`topic-images-test`だけを使用します。
+バックエンドテストはテスト専用DBとAzuriteのテスト用Blobコンテナを使用するため、`docker compose up -d --wait`で両方を起動してから実行します。OGPのHTTPテストは実際のReact成果物と共通画像を読むため、先にフロントエンドをビルドします。APIのHTTPテストでは画像保存先をテスト用実装に置き換え、画像保存のテストでは`topic-images-test`だけを使用します。
 
 ## 管理者のお題登録API
 

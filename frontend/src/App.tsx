@@ -23,6 +23,7 @@ import { ProfileEditPage } from './ProfileEditPage'
 import { AccountSettingsPage, PasswordChangePage } from './AccountPages'
 import { TermsPage } from './TermsPage'
 import { PrivacyPolicyPage } from './PrivacyPolicyPage'
+import { PageMetadata } from './PageMetadata'
 
 /** 画面の導線を制限する。登録APIでも管理者権限を検証する。 */
 function AdminOnly({ currentUser, authLoading, authError, children }: {
@@ -65,6 +66,7 @@ function AppContent() {
   return (
     <>
       <PageScroll />
+      <PageMetadata />
       <SiteHeader currentUser={currentUser} authLoading={authLoading} onLogout={handleLogout} />
       <Routes>
         <Route path="/" element={<Navigate to="/topics" replace />} />

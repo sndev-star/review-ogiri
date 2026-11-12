@@ -273,18 +273,26 @@ public class ReviewPersistenceTests
                 // 追加前のテーブルへ既存データを保存してからMigrationし、保持されることを確認する。
                 var migrator = db.GetService<IMigrator>();
                 await migrator.MigrateAsync("20261005070648_UseSequentialTopicIds");
-                db.Users.Add(new ApplicationUser { Id = "existing-author", DisplayName = "既存の投稿者" });
-                await db.SaveChangesAsync();
+                // 現在のEntityには後から追加されたRegisteredAtがあるため、当時の列だけで登録する。
+                await using (var seedUser = new NpgsqlCommand("""
+                    INSERT INTO "AspNetUsers" ("Id", "DisplayName", "EmailConfirmed", "PhoneNumberConfirmed",
+                        "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                    VALUES ('existing-author', '既存の投稿者', false, false, false, false, 0)
+                    """, connection))
+                    await seedUser.ExecuteNonQueryAsync();
                 // 旧スキーマには公開状態の列がないため、移行前データはSQLで登録する。
                 await using var seedTopic = new NpgsqlCommand("INSERT INTO \"Topics\" (\"Name\", \"ImageBlobName\") VALUES ('既存のお題', 'existing.png') RETURNING \"Id\"", connection);
                 var topicId = (int)(await seedTopic.ExecuteScalarAsync())!;
                 await migrator.MigrateAsync("20261007113658_AddTopicPublication");
                 if (seedReview)
                 {
-                    // 票テーブル追加前のレビューがMigration後も保持されることを確認する。
-                    db.Reviews.Add(new Review { TopicId = topicId, AuthorId = "existing-author", Rating = 3,
-                        Title = "移行前のレビュー", Body = "移行前の本文" });
-                    await db.SaveChangesAsync();
+                    // 後から追加されたHiddenAtを参照せず、票テーブル追加前のデータ保持を検証する。
+                    await using var seed = new NpgsqlCommand("""
+                        INSERT INTO "Reviews" ("TopicId", "AuthorId", "Rating", "Title", "Body")
+                        VALUES (@topicId, 'existing-author', 3, '移行前のレビュー', '移行前の本文')
+                        """, connection);
+                    seed.Parameters.AddWithValue("topicId", topicId);
+                    await seed.ExecuteNonQueryAsync();
                 }
                 await migrator.MigrateAsync();
                 db.ChangeTracker.Clear();
