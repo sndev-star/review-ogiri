@@ -7,7 +7,7 @@
 管理者によるお題登録・公開画面と、一般ユーザーの登録・ローカルでのメール確認、レビュー投稿と個別レビュー閲覧まで実装した段階です。
 
 - ASP.NET Core Web APIとReactのお題一覧・詳細画面
-- APIの起動確認用`/health`とxUnitテスト109件（旧DBへの初期データ投入を修正し、対象7件は成功。全体実行は108件成功・DB読み取りエラー1件。詳細は[検証記録](docs/backend-test-investigation-2026-11-12.md)を参照）
+- APIの起動確認用`/health`とxUnitテスト109件（レビュー保存テストとHTTP経由のDBテストを直列化し、Release全体実行は2回とも109件成功。I/O中断の内部原因は未特定。詳細は[検証記録](docs/backend-test-investigation-2026-11-12.md)を参照）
 - PostgreSQLの開発用・テスト用DB、EF Coreの接続基盤
 - ASP.NET Core Identityのユーザー・管理者ロールとDB Migration（ローカル開発DB・テストDBに適用済み）
 - 初期管理者を対話型端末から一度だけ作成する専用コマンド

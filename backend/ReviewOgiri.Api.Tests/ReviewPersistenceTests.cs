@@ -7,6 +7,8 @@ using ReviewOgiri.Api.Data;
 
 namespace ReviewOgiri.Api.Tests;
 
+// 一時スキーマのMigrationとHTTP経由のDB操作が重なると接続のI/O中断が再現するため、同じグループで直列実行する。
+[Collection("Topic database")]
 public class ReviewPersistenceTests
 {
     [Fact(DisplayName = "レビューMigrationは既存データを維持し、保存・更新・削除後の再投稿ができる")]
