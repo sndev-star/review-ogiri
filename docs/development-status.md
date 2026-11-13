@@ -4,6 +4,8 @@
 
 ## 現在の段階
 
+2026年11月13日のデプロイ用ZIP作成：`scripts/New-AppServicePackage.ps1`を追加。Reactの再ビルド、`linux-x64`・ランタイム非同梱でのRelease発行、`tar.exe`でのLinux互換ZIP作成、ZIPのパス・API起動ファイル・ReactのJS/CSS・OGPとロゴ画像・ローカル設定ファイル混入の検査をまとめた。Windows PowerShell 5.1で実行・再実行し、`artifacts/review-ogiri-linux-x64.zip`（31ファイル、約4.19 MiB）を作成。Linux向けELF実行ファイル、depsのlinux-x64指定、HTMLが参照するアセットの収録を確認。Windows形式のパスを持つZIPを意図的に作成する検証では、エラー終了・以前の完成ZIPの保持・作成途中のZIPの削除を確認した。初回のNuGet情報取得警告は、発行と同じ条件でネットワークアクセス可能な環境から再復元し、最終実行では警告なしで成功。READMEとローカル開発ガイドを更新。パッケージ追加・アプリコード・Migrationの変更なし。DBへの接続・Azureへの配置は未実施で、Linux実環境での起動確認は別途必要。次は本番Migrationの適用内容の確認と、残りの公開前検証・配置後の動作確認へ進む。
+
 2026年11月13日のDB読み取りエラー調査：変更前の全体実行は1回成功・1回同じ1件失敗。レビュー保存とお題一覧の集計の2テストだけでも、並行実行で同じI/O中断を再現した。`ReviewPersistenceTests`を既存の`Topic database`コレクションへ加えてHTTP経由のDBテストと直列化し、最小2件が成功。修正後のRelease全体実行は2回とも109件成功・失敗0件・スキップ0件。フロントエンドのビルドも成功。接続先ガード・既存の検証は維持し、リトライ・スキップ・アプリコード・Migration・パッケージの変更なし。OS・Npgsql内部でI/Oが中断する根本原因は未特定で、今回の対応はテストの並行実行に対する安定化。詳細は[検証記録](backend-test-investigation-2026-11-12.md)を参照。次は公開前の残りの画面・Lint・操作確認と、デプロイ成果物・本番Migrationの適用内容の準備。本番DBは未変更。以下は過去の経緯。
 
 2026年11月12日のレビュー保存テスト修正：旧DBへのユーザー・レビュー投入を当時の列だけのSQLへ変更し、`RegisteredAt`・`HiddenAt`の不整合を解消。段階的Migrationと既存の検証本体を維持し、対象7件は成功。修正後の全体実行2回はいずれも109件中108件成功・1件失敗。`HelpfulVote_RespectsPublicationAndLogicalDeletion`のレビューID取得で既知のDB読み取りエラー（`Exception while reading from stream`、内側はI/O中止）が再発した。次は全体実行時の接続問題を調査する。アプリコード・Migrationは未変更。以下は修正前の経緯。

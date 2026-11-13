@@ -88,6 +88,8 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-
 
 ページ別の共有情報と共通画像は[OGP方針](docs/ogp.md)、OGP確認・発行・公開オリジンの設定は[ローカル開発ガイド](docs/local-development.md#ogpとreactの同梱配信を確認する)を参照してください。本番では`Site__PublicOrigin`にHTTPSの公開オリジンを設定します。
 
+Linux App Service用のZIPは、Windows PowerShellで`./scripts/New-AppServicePackage.ps1`を実行して作成します。Reactの再ビルド・`linux-x64`向け発行・Linux互換ZIPの作成と内容検査をまとめ、`artifacts/review-ogiri-linux-x64.zip`へ出力します。DBのMigration適用とAzureへのデプロイは別の作業です。
+
 ## 日常の起動・停止
 
 DB・画像保存基盤を起動します。

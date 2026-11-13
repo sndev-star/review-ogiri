@@ -13,14 +13,17 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http
 
 Developmentの公開オリジンは既定で`http://localhost:5275`です。HTTPSの検証用ドメインなどを使用する場合は、API起動前にそのターミナルの環境変数`Site__PublicOrigin`へ設定します。
 
-本番用成果物は次の順で作成します。
+Linux App Service向けの本番用ZIPは、Windows PowerShell 5.1以降と標準の`tar.exe`を使い、リポジトリ直下で次を実行して作成します。初回はセットアップ手順の`npm --prefix ./frontend ci`を済ませておきます。
 
 ```powershell
-npm --prefix ./frontend run build
-dotnet publish ./backend/ReviewOgiri.Api -c Release -o ./artifacts/publish
+./scripts/New-AppServicePackage.ps1
 ```
 
-ReactのHTML・JS・CSSと画像が発行先の`wwwroot`へコピーされます。フロントエンド成果物がない場合は発行をエラーにします。フロントエンドを変更した場合は必ず再ビルドしてから発行します。
+スクリプトはReactを毎回再ビルドし、`dotnet publish --configuration Release --runtime linux-x64 --self-contained false`で`artifacts/publish/linux-x64`へ発行します。.NETランタイムは同梱せず、App Serviceの.NET 10を使用します。再実行時はこの専用の発行フォルダーだけを作り直します。発行・ZIP作成・検査のいずれかが失敗した場合はエラー終了し、以前の完成ZIPは保持します。成功時だけ`artifacts/review-ogiri-linux-x64.zip`を置き換え、パス・ファイル数・容量・SHA-256を表示します。失敗時は以前のZIPを今回の成果物として配置しないでください。
+
+ご依頼手帳では`Compress-Archive`が作ったZIP内のWindows形式のパスでLinux App Serviceの配置が失敗したため、こちらも`tar.exe`で作成します。発行フォルダー自体を含めず、APIのDLL・deps/runtimeconfig・設定をZIP直下へ、ReactのHTML・JS・CSSとOGP・ロゴ画像を`wwwroot`へ収録します。ZIP内のパス区切り、絶対パス・親ディレクトリ参照、必須ファイルと空ファイル、ローカル設定・資格情報ファイルの混入を検査します。成果物はGit対象外です。本番の接続文字列やAPIキーをファイルへ書き込まず、App Serviceの環境変数で設定してください。
+
+このスクリプトはDBへの接続・Migration適用・Azureへのアップロードを行いません。App Serviceのスタートアップコマンドは`dotnet ReviewOgiri.Api.dll`とします。ZIPの作成・内容検査と、実際のLinux上での起動・画面・メール・画像の動作確認は別に実施します。発行オプションは[.NET CLIの公式説明](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish)、ZIP直下の構成は[App Serviceの公式説明](https://learn.microsoft.com/en-us/azure/app-service/deploy-zip)も参照してください。
 
 本番のアプリ設定では、既存のDB・Blob・メール設定に加えて`Site__PublicOrigin`を設定します。値は`https://sankouninatta.com`のようなHTTPSオリジンのみとし、パス・クエリ・フラグメント・認証情報を含めません。メール内リンク用の`Resend__SiteUrl`とも揃えます。本番で未設定・不正な場合はメタ情報を生成せずエラーにし、受信したHostヘッダーで補完しません。
 
