@@ -4,6 +4,14 @@
 
 ## 現在の段階
 
+2026年11月13日の初回デプロイ確認：ユーザーがCloud ShellからZIPデプロイを実行し、起動待ちの途中でセッションが切断。再接続画面には完了結果が残っていなかったため、公開URLへ外部から読み取り確認を実施した。`https://sankouninatta.com/health`はHTTP 200・本文`Healthy`、`/topics`はHTTP 200・サイト固有のタイトルと作成済みZIPと一致するJS/CSS参照、`/api/topics`もHTTP 200を確認。アプリ配置・基本起動・公開お題APIの疎通は確認済み。Azureのデプロイ履歴・起動ログ自体は未確認。管理者作成、認証・投稿・画像・メールの実操作と本番ログ確認は未実施で、全機能の公開前検証完了とは扱わない。次は公開URLで画面表示を確認し、初期管理者の作成と主要機能の確認を進める。以下はDB準備時の記録。
+
+2026年11月13日の本番DB権限確認：ユーザー提供のpgAdmin実行結果で、`review_ogiri_app`の14テーブルすべてのSELECT・INSERT・UPDATE・DELETEがtrue、6シーケンスすべてのUSAGEがtrueであることを確認。本番Migration全8件と権限の事後確認は完了。README・本番Migration手順へ反映した。次は作成済みLinux向けZIPをApp Serviceの`review-ogiri`へ配置し、起動・公開URL・DB/Blob/メールの実動作を確認する。Azureへのアプリ配置は未実施。以下は適用・準備時の記録。
+
+2026年11月13日の本番Migration適用：ユーザーが管理用pgAdminから初回適用SQLを実行し、提供画面で本番`review_ogiri`の全8件のMigration履歴と正常終了を確認。事前に`crm_server_admin`・TLS有効・public内オブジェクト0件、Azureの自動バックアップ保持期間14日・当日分のバックアップ完了を確認済み。初回Migrationは本番適用済み。次はアプリ用ユーザー`review_ogiri_app`のテーブル読み書き・シーケンス利用権限を読み取りSQLで確認し、その後にZIP配置と実動作確認へ進む。アプリのAzure配置・権限の事後確認は未実施。以下は準備時の記録。
+
+2026年11月13日の本番Migration準備：EF Core CLI 10.0.10をGit対象外の`.tmp/dotnet-tools`へ導入し、既存8件の適用SQLを生成。`--idempotent`形式は連番化Migrationの`SELECT setval(...)`がDO内で失敗することをテスト専用DBで再現したため、初回用の通常SQLを採用。通常SQLをテスト専用DBの一時スキーマで実行し、履歴8件・テーブル14個・管理者ロール1件・ユーザー0件を確認して全体をロールバックした。DB名・管理者・TLS・空DBのガードと単一トランザクションを付けた`artifacts/migrations/review-ogiri-production-initial.sql`を作成し、[本番Migration手順](production-migration.md)を追加。本番の現在の接続・既存テーブル・バックアップ設定は未確認で、本番適用は未実施。次は管理用pgAdminの読み取り結果を確認してから適用する。アプリ用ユーザーにはDDL権限がないため、Migrationは`crm_server_admin`で実行する。
+
 2026年11月13日のデプロイ用ZIP作成：`scripts/New-AppServicePackage.ps1`を追加。Reactの再ビルド、`linux-x64`・ランタイム非同梱でのRelease発行、`tar.exe`でのLinux互換ZIP作成、ZIPのパス・API起動ファイル・ReactのJS/CSS・OGPとロゴ画像・ローカル設定ファイル混入の検査をまとめた。Windows PowerShell 5.1で実行・再実行し、`artifacts/review-ogiri-linux-x64.zip`（31ファイル、約4.19 MiB）を作成。Linux向けELF実行ファイル、depsのlinux-x64指定、HTMLが参照するアセットの収録を確認。Windows形式のパスを持つZIPを意図的に作成する検証では、エラー終了・以前の完成ZIPの保持・作成途中のZIPの削除を確認した。初回のNuGet情報取得警告は、発行と同じ条件でネットワークアクセス可能な環境から再復元し、最終実行では警告なしで成功。READMEとローカル開発ガイドを更新。パッケージ追加・アプリコード・Migrationの変更なし。DBへの接続・Azureへの配置は未実施で、Linux実環境での起動確認は別途必要。次は本番Migrationの適用内容の確認と、残りの公開前検証・配置後の動作確認へ進む。
 
 2026年11月13日のDB読み取りエラー調査：変更前の全体実行は1回成功・1回同じ1件失敗。レビュー保存とお題一覧の集計の2テストだけでも、並行実行で同じI/O中断を再現した。`ReviewPersistenceTests`を既存の`Topic database`コレクションへ加えてHTTP経由のDBテストと直列化し、最小2件が成功。修正後のRelease全体実行は2回とも109件成功・失敗0件・スキップ0件。フロントエンドのビルドも成功。接続先ガード・既存の検証は維持し、リトライ・スキップ・アプリコード・Migration・パッケージの変更なし。OS・Npgsql内部でI/Oが中断する根本原因は未特定で、今回の対応はテストの並行実行に対する安定化。詳細は[検証記録](backend-test-investigation-2026-11-12.md)を参照。次は公開前の残りの画面・Lint・操作確認と、デプロイ成果物・本番Migrationの適用内容の準備。本番DBは未変更。以下は過去の経緯。

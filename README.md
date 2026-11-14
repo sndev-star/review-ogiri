@@ -42,7 +42,7 @@
 
 画面遷移とページ番号の切り替えでは先頭へスクロールします。ブラウザーの「戻る・進む」では、同じアプリを開いている間の履歴ごとの位置を復元します。API・画像の読み込みで画面が伸びる場合も復元を再試行し、ユーザーが操作したら自動移動を止めます。
 
-Resendによる確認メール送信に対応しています。レビュー詳細には「参考になった」の票数と投票・取消を追加済みで、他のレビューのランダム表示などは今後追加します。利用規約は`/terms`に本文を追加済みです。問い合わせ用メールアドレスは利用規約とプライバシーポリシーに掲載しています。プライバシーポリシーは `/privacy` に初回公開向けの案を掲載しています。本番環境への設定・デプロイ、GitHub Actionsは未実施です。
+Resendによる確認メール送信に対応しています。レビュー詳細には「参考になった」の票数と投票・取消を追加済みで、他のレビューのランダム表示などは今後追加します。利用規約は`/terms`に本文を追加済みです。問い合わせ用メールアドレスは利用規約とプライバシーポリシーに掲載しています。プライバシーポリシーは `/privacy` に初回公開向けの案を掲載しています。Azure側の初期設定と本番DBへの初回Migration適用は実施済み。アプリ用DBユーザーのテーブル・シーケンス権限も確認済みです。アプリの初回配置・基本起動・公開お題APIの疎通は確認済みです。認証・投稿・画像・メールの本番実操作確認とGitHub Actionsは未実施です。
 
 ## 技術構成
 
@@ -59,7 +59,7 @@ Resendによる確認メール送信に対応しています。レビュー詳�
 | 確認メール送信 | Resend |
 | 今後導入 | GitHub / GitHub Actions |
 
-本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。本番環境の設定・デプロイは未実施です。
+本番はAzure App ServiceとAzure Database for PostgreSQLを利用し、Reactのビルド成果物をASP.NET Coreから配信する方針です。Azure側の初期設定・本番DBへの初回Migration適用・アプリの初回配置は実施済みです。公開URLのヘルスチェック・画面HTML・公開お題APIの応答を確認し、主要機能の本番実操作確認はこれから行います。
 
 ## 必要な環境
 
@@ -89,6 +89,8 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-
 ページ別の共有情報と共通画像は[OGP方針](docs/ogp.md)、OGP確認・発行・公開オリジンの設定は[ローカル開発ガイド](docs/local-development.md#ogpとreactの同梱配信を確認する)を参照してください。本番では`Site__PublicOrigin`にHTTPSの公開オリジンを設定します。
 
 Linux App Service用のZIPは、Windows PowerShellで`./scripts/New-AppServicePackage.ps1`を実行して作成します。Reactの再ビルド・`linux-x64`向け発行・Linux互換ZIPの作成と内容検査をまとめ、`artifacts/review-ogiri-linux-x64.zip`へ出力します。DBのMigration適用とAzureへのデプロイは別の作業です。
+
+本番DBの初回Migrationは[本番Migration手順](docs/production-migration.md)を参照してください。2026年11月13日に全8件を本番へ適用し、アプリ用DBユーザーの14テーブルの読み書き権限・6シーケンスの利用権限を確認済みです。
 
 ## 日常の起動・停止
 
