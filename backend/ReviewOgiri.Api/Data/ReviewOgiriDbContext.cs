@@ -62,11 +62,11 @@ public class ReviewOgiriDbContext(DbContextOptions<ReviewOgiriDbContext> options
         builder.Entity<Review>(entity =>
         {
             entity.Property(review => review.Id).UseIdentityByDefaultColumn();
-            entity.Property(review => review.AuthorId).IsRequired();
+            entity.Property(review => review.AuthorId).IsRequired(false);
             entity.Property(review => review.Title).HasMaxLength(50).IsRequired();
             entity.Property(review => review.Body).HasMaxLength(3000).IsRequired();
             entity.Property(review => review.CreatedAt).HasDefaultValueSql("now()");
-            // 二重送信や同時投稿でも、同じ投稿者のお題へのレビューは1件にする。
+            // アカウント投稿は同じお題に1件。PostgreSQLではNULL同士は重複扱いにならず、ゲストは複数投稿できる。
             entity.HasIndex(review => new { review.TopicId, review.AuthorId }).IsUnique();
             entity.ToTable("Reviews", table =>
             {

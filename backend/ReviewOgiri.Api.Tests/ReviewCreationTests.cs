@@ -53,12 +53,12 @@ public partial class ReviewCreationTests
         Assert.False(json.RootElement.TryGetProperty("author", out _));
     }
 
-    [Fact(DisplayName = "未ログイン・CSRF不備・Cookie発行後の退会や未確認状態では投稿を拒否する")]
+    [Fact(DisplayName = "ゲスト指定のない未ログイン投稿・CSRF不備・Cookie発行後の退会や未確認状態では投稿を拒否する")]
     public async Task Create_EnforcesAuthenticationAndCsrf()
     {
         await using var session = await Session.CreateAsync();
         using var anonymous = session.App.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized,
+        Assert.Equal(HttpStatusCode.BadRequest,
             (await anonymous.PostAsJsonAsync(session.Endpoint, ValidInput())).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await session.Client.PostAsJsonAsync(session.Endpoint, ValidInput())).StatusCode);

@@ -9,11 +9,11 @@ public sealed class ReviewCreationService(ReviewOgiriDbContext db)
 {
     /// <summary>公開中のお題へレビューを保存する。入力不備、非公開・存在しないお題、重複は保存しない。</summary>
     /// <param name="topicId">投稿先のお題ID。</param>
-    /// <param name="authorId">Controllerが確認したログイン中のユーザーID。</param>
+    /// <param name="authorId">Controllerが確認したユーザーID。ゲスト投稿はnull。</param>
     /// <param name="request">評価・タイトル・本文。</param>
     /// <param name="cancellationToken">確認・保存の中断トークン。</param>
     /// <returns>保存内容、または入力不備・お題なし・重複の結果。</returns>
-    public async Task<ReviewCreationResult> CreateAsync(int topicId, string authorId,
+    public async Task<ReviewCreationResult> CreateAsync(int topicId, string? authorId,
         CreateReviewRequest request, CancellationToken cancellationToken)
     {
         var (title, body, errors) = request.ValidateInput();
@@ -27,7 +27,7 @@ public sealed class ReviewCreationService(ReviewOgiriDbContext db)
         if (topic is null) return new(ReviewCreationStatus.TopicNotFound);
 
         // お題はロック取得時に公開状態を検証済み。非公開レビューも投稿済みとして扱う。
-        if (await db.Reviews.IgnoreQueryFilters().AnyAsync(review => review.TopicId == topicId && review.AuthorId == authorId, cancellationToken))
+        if (authorId is not null && await db.Reviews.IgnoreQueryFilters().AnyAsync(review => review.TopicId == topicId && review.AuthorId == authorId, cancellationToken))
             return Duplicate();
 
         var review = new Review { TopicId = topicId, AuthorId = authorId, Rating = request.Rating!.Value, Title = title, Body = body };

@@ -106,11 +106,15 @@ it.each([false, true])('お題レビュー一覧とレビュー詳細の投稿�
   expect(window.location.pathname).toBe('/users/self')
 })
 
-it('退会済みの投稿者にはプロフィールへのリンクを付けない', async () => {
-  window.history.replaceState({}, '', '/topics/1')
-  mockApi(url => response(url.includes('/reviews?') ? { items: [{ ...review, authorId: null, authorName: '退会済みユーザー' }], totalCount: 1, page: 1, pageSize: 6 }
+it.each([
+  ['/topics/1', '退会済みユーザー'], ['/reviews/42', '退会済みユーザー'],
+  ['/topics/1', 'ゲスト'], ['/reviews/42', 'ゲスト'],
+])('%sの投稿者「%s」にはプロフィールへのリンクを付けない', async (path, authorName) => {
+  window.history.replaceState({}, '', path)
+  const entry = { ...review, authorId: null, authorName, tags: [], updatedAt: null, hasVoted: false, canVote: false }
+  mockApi(url => response(url.startsWith('/api/reviews/') ? entry : url.includes('/reviews?') ? { items: [entry], totalCount: 1, page: 1, pageSize: 6 }
     : { id: 1, name: '二度寝', imageUrl: '/api/topics/1/image', tags: [], averageRating: 4, reviewCount: 1 }))
   render(<App />)
-  await screen.findByText('退会済みユーザー')
-  expect(within(screen.getByRole('article')).queryByRole('link', { name: '退会済みユーザー' })).not.toBeInTheDocument()
+  await screen.findByText(authorName)
+  expect(within(screen.getByRole('article')).queryByRole('link', { name: authorName })).not.toBeInTheDocument()
 })

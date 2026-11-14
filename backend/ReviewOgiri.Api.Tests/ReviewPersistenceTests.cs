@@ -11,6 +11,28 @@ namespace ReviewOgiri.Api.Tests;
 [Collection("Topic database")]
 public class ReviewPersistenceTests
 {
+    [Fact(DisplayName = "ゲスト投稿Migrationは既存投稿を保持し、同じお題の複数ゲストを保存できる")]
+    public async Task GuestMigration_PreservesExistingReviewAndAllowsMultipleGuests()
+    {
+        await using var store = await TestStore.CreateAsync(seedReview: true);
+        var db = store.Db;
+        var existing = await db.Reviews.SingleAsync();
+        Assert.Equal("existing-author", existing.AuthorId);
+        Assert.Equal("移行前のレビュー", existing.Title);
+        var first = store.NewReview();
+        first.AuthorId = null;
+        var second = store.NewReview();
+        second.AuthorId = null;
+        db.Reviews.AddRange(first, second);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(3, await db.Reviews.CountAsync());
+        var guests = await db.Reviews.Include(review => review.Author).Where(review => review.AuthorId == null).ToArrayAsync();
+        Assert.Equal(2, guests.Length);
+        Assert.All(guests, review => Assert.Null(review.Author));
+        Assert.Equal("existing-author", (await db.Reviews.SingleAsync(review => review.Id == existing.Id)).AuthorId);
+    }
+
     [Fact(DisplayName = "レビューMigrationは既存データを維持し、保存・更新・削除後の再投稿ができる")]
     public async Task Review_SavesUpdatesAndAllowsRepostingAfterDeletion()
     {
@@ -40,7 +62,7 @@ public class ReviewPersistenceTests
         Assert.Equal(createdAt, review.CreatedAt);
         Assert.NotNull(review.UpdatedAt);
         Assert.Equal("編集した本文", review.Body);
-        Assert.Equal("既存の投稿者", review.Author.DisplayName);
+        Assert.Equal("既存の投稿者", review.Author!.DisplayName);
         Assert.Equal("既存のお題", review.Topic.Name);
         // レビュー行を削除すれば一意制約の対象から外れ、同じお題へ再投稿できる。
         db.Reviews.Remove(review);

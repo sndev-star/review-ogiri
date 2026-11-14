@@ -36,8 +36,8 @@ public sealed class PageMetadataService(ReviewOgiriDbContext db, ITopicImageStor
         if (path is "/" or "/topics") return Page(SiteTitle, SiteDescription, "/topics");
         if (path == "/terms") return Page("利用規約｜参考になった？", "「参考になった？」の利用規約です。サービスの利用条件や投稿に関するルールをご案内します。", path);
         if (path == "/privacy") return Page("プライバシーポリシー｜参考になった？", "「参考になった？」における個人情報の取り扱いについてご案内します。", path);
-        if (path == "/login") return Page("ログイン｜参考になった？", "『参考になった？』にログインして、レビューの投稿や『参考になった』の投票を楽しもう。", path, true);
-        if (path == "/register") return Page("新規登録｜参考になった？", "無料で登録して、レビューの投稿や「参考になった」の投票を楽しもう。", path, true);
+        if (path == "/login") return Page("ログイン｜参考になった？", "『参考になった？』にログインして、投稿したレビューの管理や『参考になった』の投票を楽しもう。", path, true);
+        if (path == "/register") return Page("新規登録｜参考になった？", "無料で登録して、投稿したレビューの管理や「参考になった」の投票を楽しもう。", path, true);
 
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var operation = path switch
@@ -73,7 +73,7 @@ public sealed class PageMetadataService(ReviewOgiriDbContext db, ITopicImageStor
             var review = await db.Reviews.AsNoTracking().Include(r => r.Topic).Include(r => r.Author)
                 .SingleOrDefaultAsync(r => r.Id == int.Parse(parts[1], CultureInfo.InvariantCulture), cancellationToken);
             if (review is null) return Missing();
-            var author = review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー";
+            var author = review.Author is null ? "ゲスト" : review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー";
             var body = Regex.Replace(review.Body, @"\s+", " ").Trim();
             // 絵文字や結合文字の途中で切らないよう、表示上の文字単位で100文字までにする。
             var text = new StringInfo(body);

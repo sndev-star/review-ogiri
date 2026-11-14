@@ -39,8 +39,8 @@ public sealed class ReviewDetailsController(ReviewOgiriDbContext db, UserManager
         return Ok(new ReviewDetailResponse(review.Id, review.TopicId, review.Topic.Name,
             $"/api/topics/{review.TopicId}/image",
             review.Topic.TopicTags.Select(link => link.Tag.Name).OrderBy(name => name).ToArray(),
-            review.Author.DeletedAt is null ? review.AuthorId : null,
-            review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー",
+            review.Author is { DeletedAt: null } ? review.AuthorId : null,
+            review.Author is null ? "ゲスト" : review.Author.DeletedAt is null ? review.Author.DisplayName : "退会済みユーザー",
             review.Rating, review.Title, review.Body, review.CreatedAt, review.UpdatedAt,
             helpful.Count, helpful.HasVoted, voterId is not null && review.AuthorId != voterId));
     }

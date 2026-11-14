@@ -1,14 +1,14 @@
 namespace ReviewOgiri.Api.Data;
 
-/// <summary>1人の投稿者による、1つのお題へのレビュー。運営による非公開中も投稿枠を保持する。</summary>
+/// <summary>ゲストまたはアカウントによる、1つのお題へのレビュー。会員の投稿枠は非公開中も保持する。</summary>
 public class Review
 {
     public int Id { get; set; }
 
     public int TopicId { get; set; }
 
-    // 投稿APIではリクエストの値を使わず、ログイン中のユーザーIDを設定する。
-    public string AuthorId { get; set; } = string.Empty;
+    // nullはゲスト投稿。アカウント投稿ではリクエストのIDを使わず、認証したユーザーIDを設定する。
+    public string? AuthorId { get; set; }
 
     public int Rating { get; set; }
 
@@ -26,7 +26,7 @@ public class Review
     public Topic Topic { get; set; } = null!;
 
     // 退会後も匿名化されたユーザー行への参照を維持し、レビューを残す。
-    public ApplicationUser Author { get; set; } = null!;
+    public ApplicationUser? Author { get; set; }
 }
 
 /// <summary>運営による非公開と再公開の履歴。本文は複製しない。</summary>

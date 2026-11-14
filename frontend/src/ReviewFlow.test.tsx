@@ -76,17 +76,43 @@ it('CSRF付きで投稿し、保存内容を再取得した詳細へ移動する
   expect(confirm).not.toHaveBeenCalled()
 })
 
-it('未ログインの投稿導線はログインを経由して元の投稿画面へ戻る', async () => {
+it('未ログインでも投稿画面へ進めて、ゲスト投稿の条件とログイン導線を確認できる', async () => {
   window.history.replaceState({}, '', '/topics/1')
-  mockApi({ anonymous: true })
+  const api = mockApi({ anonymous: true })
   render(<App />)
   await userEvent.click(await screen.findByRole('link', { name: 'レビューを投稿する' }))
+  expect(await screen.findByText('投稿者名：ゲスト')).toBeInTheDocument()
+  expect(screen.getByText(/ゲスト投稿は、投稿後の編集・削除ができません/)).toBeInTheDocument()
+  expect(api.mock.calls.some(([url]) => url.endsWith('/reviews/mine'))).toBe(false)
+  const login = screen.getAllByRole('link', { name: 'ログイン' }).find(link => link.closest('.form-notice'))!
+  await userEvent.click(login)
   expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('メールアドレス'), 'member@example.test')
   await userEvent.type(screen.getByLabelText('パスワード'), 'dummy-password')
   await userEvent.click(screen.getByRole('button', { name: 'ログインする' }))
   expect(await screen.findByLabelText('1点')).toBeInTheDocument()
   expect(window.location.pathname).toBe('/topics/1/reviews/new')
+})
+
+it('ゲスト投稿を明示してCSRF付きで送信し、投稿後の詳細へ移動する', async () => {
+  const api = mockApi({ anonymous: true })
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(await screen.findByText('レビューを投稿しました。')).toBeInTheDocument()
+  expect(api).toHaveBeenCalledWith('/api/topics/1/reviews', expect.objectContaining({
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'csrf-test' },
+    body: JSON.stringify({ rating: 3, title: 'あと5分', body: 'と思ったら\n30分。', isGuest: true }),
+  }))
+})
+
+it('ゲスト投稿が制限された場合は入力を保持して待機を案内する', async () => {
+  mockApi({ anonymous: true, postStatus: 429 })
+  render(<App />)
+  await fillForm()
+  await userEvent.click(screen.getByRole('button', { name: 'レビューを投稿する' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('投稿が集中しています。')
+  expect(screen.getByLabelText(/レビュー本文/)).toHaveValue(' と思ったら\n30分。 ')
 })
 
 it('入力中のキャンセルとヘッダー遷移を確認し、拒否時は内容を保持する', async () => {
@@ -191,7 +217,7 @@ it.each([true, false])('レビュー詳細のお題カードにタグ・平均�
   expect(within(card).getByLabelText('タグ')).toHaveTextContent('#朝')
   expect(await within(card).findByLabelText('平均評価 4.5 / 5、8件のレビュー')).toBeInTheDocument()
   expect(screen.getByLabelText('評価 3点 / 5点')).toBeInTheDocument()
-  expect(await within(card).findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', anonymous ? '/login' : '/topics/1/reviews/new')
+  expect(await within(card).findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/topics/1/reviews/new')
   expect(within(card).queryByRole('button')).not.toBeInTheDocument()
 })
 
@@ -217,7 +243,7 @@ it.each(['/topics/1', '/reviews/42'])('本人の投稿があれば編集表示�
   await userEvent.click(screen.getByRole('button', { name: member.displayName }))
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
   await screen.findByRole('link', { name: 'ログイン' })
-  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
+  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/topics/1/reviews/new')
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 
@@ -271,7 +297,7 @@ it('他人のレビューでボタン非表示の状態からログアウトす�
   expect(screen.queryByRole('link', { name: 'レビューを投稿する' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: member.displayName }))
   await userEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
-  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
+  expect(await screen.findByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/topics/1/reviews/new')
   expect(screen.queryByRole('link', { name: 'レビューを編集する' })).not.toBeInTheDocument()
 })
 

@@ -251,7 +251,6 @@ namespace ReviewOgiri.Api.Data.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("AuthorId")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Body")
@@ -486,8 +485,7 @@ namespace ReviewOgiri.Api.Data.Migrations
                     b.HasOne("ReviewOgiri.Api.Data.ApplicationUser", "Author")
                         .WithMany()
                         .HasForeignKey("AuthorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ReviewOgiri.Api.Data.Topic", "Topic")
                         .WithMany()

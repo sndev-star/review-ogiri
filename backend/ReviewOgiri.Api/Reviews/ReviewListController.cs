@@ -50,8 +50,8 @@ public sealed class ReviewListController(ReviewOgiriDbContext db, UserManager<Ap
         var items = await ordered
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(item => new ReviewSummaryResponse(item.Review.Id,
-                item.Review.Author.DeletedAt == null ? item.Review.AuthorId : null,
-                item.Review.Author.DeletedAt == null ? item.Review.Author.DisplayName : "退会済みユーザー",
+                item.Review.Author != null && item.Review.Author.DeletedAt == null ? item.Review.AuthorId : null,
+                item.Review.Author == null ? "ゲスト" : item.Review.Author.DeletedAt == null ? item.Review.Author.DisplayName : "退会済みユーザー",
                 item.Review.Rating, item.Review.Title, item.Review.Body, item.Review.CreatedAt,
                 item.HelpfulCount,
                 voterId != null && db.ReviewHelpfulVotes.Any(vote => vote.ReviewId == item.Review.Id && vote.VoterId == voterId),

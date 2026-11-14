@@ -50,6 +50,12 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options => options.Val
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // ゲストにはアカウント単位の制限が使えないため、接続元IPごとに1分5回まで（失敗も含む）に制限する。
+    // IPはDBへ保存しない。転送ヘッダーを直接信用せず、サーバーが認識した接続元を使う。
+    options.AddPolicy("guest-review", context => context.User.Identity?.IsAuthenticated == true
+        ? RateLimitPartition.GetNoLimiter<string>("member")
+        : RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("account", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));

@@ -58,7 +58,7 @@ describe('お題の画面', () => {
     expect(await screen.findByRole('heading', { name: /このお題のレビュー/ })).toBeInTheDocument()
     expect(screen.getByText('#曜日')).toBeInTheDocument()
     expect(await screen.findByText('まだレビューがありません。')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: 'レビューを投稿する' })).toHaveAttribute('href', '/topics/1/reviews/new')
     expect(window.location.pathname).toBe('/topics/' + id)
     expect(fetchMock).toHaveBeenCalledWith('/api/topics/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })

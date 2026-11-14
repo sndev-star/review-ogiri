@@ -41,12 +41,12 @@ async function readReviewError(response: Response): Promise<ReviewApiError> {
   return new ReviewApiError(response.status, errors)
 }
 
-/** 本人のCookieとCSRFトークンを付けて投稿し、保存されたIDを返す。 */
-export async function createReview(topicId: number, input: ReviewInput): Promise<number> {
+/** 投稿区分とCSRFトークンを付けて投稿する。アカウント投稿をログイン切れでゲストへ切り替えない。 */
+export async function createReview(topicId: number, input: ReviewInput, isGuest = false): Promise<number> {
   const token = await getCsrfToken()
   const response = await fetch(`/api/topics/${topicId}/reviews`, {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token }, body: JSON.stringify(input),
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token }, body: JSON.stringify(isGuest ? { ...input, isGuest: true } : input),
   })
   if (!response.ok) throw await readReviewError(response)
   return ((await response.json()) as { id: number }).id

@@ -5,6 +5,9 @@ namespace ReviewOgiri.Api.Reviews;
 /// <summary>投稿・編集フォームの共通入力。投稿者・ID・保存日時はサーバーが管理する。</summary>
 public class CreateReviewRequest
 {
+    // ゲストとして投稿する意思を明示させ、ログイン切れで管理不能な投稿になることを防ぐ。
+    public bool IsGuest { get; init; }
+
     [Required(ErrorMessage = "星評価を選択してください。")]
     [Range(1, 5, ErrorMessage = "星評価は1〜5の整数で選択してください。")]
     public int? Rating { get; init; }
@@ -29,7 +32,7 @@ public class CreateReviewRequest
 }
 
 /// <summary>投稿成功時に公開する保存内容。認証情報やEF Coreの参照オブジェクトは含めない。</summary>
-public sealed record CreatedReviewResponse(int Id, int TopicId, string AuthorId, int Rating,
+public sealed record CreatedReviewResponse(int Id, int TopicId, string? AuthorId, int Rating,
     string Title, string Body, DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt);
 
 public enum ReviewCreationStatus { Created, Invalid, TopicNotFound, Conflict }

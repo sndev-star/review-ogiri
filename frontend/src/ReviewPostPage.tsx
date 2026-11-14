@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import type { CurrentUser } from './authApi'
 import { getTopic, type TopicDetail } from './topicsApi'
 import { createReview, deleteReview, getMyReview, updateReview, ReviewApiError, type MyReview, type ReviewFields, type ReviewDetail } from './reviewsApi'
@@ -12,22 +12,21 @@ export function ReviewPostPage({ currentUser, authLoading, authError, onLeaveGua
   const { id = '' } = useParams()
   if (authLoading) return <main className="page-shell"><p className="status-message" role="status">ログイン状態を確認しています…</p></main>
   if (authError) return <main className="page-shell"><p className="status-message" role="alert">ログイン状態を確認できませんでした。再読み込みしてお試しください。</p></main>
-  if (!currentUser) return <Navigate to="/login" replace state={{ returnTo: `/topics/${id}/reviews/new` }} />
-  return <ReviewPostContent key={`${id}:${currentUser.id}`} id={id} onLeaveGuardChange={onLeaveGuardChange} />
+  return <ReviewPostContent key={`${id}:${currentUser?.id ?? 'guest'}`} id={id} currentUser={currentUser} onLeaveGuardChange={onLeaveGuardChange} />
 }
 
-function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuardChange: LeaveGuardChange }) {
+function ReviewPostContent({ id, currentUser, onLeaveGuardChange }: { id: string; currentUser: CurrentUser | null; onLeaveGuardChange: LeaveGuardChange }) {
   const [topic, setTopic] = useState<TopicDetail | null>()
   const [mine, setMine] = useState<MyReview | null>(null)
   const [loadError, setLoadError] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     if (!/^[1-9]\d*$/.test(id)) return () => controller.abort()
-    Promise.all([getTopic(id, controller.signal), getMyReview(Number(id), controller.signal)])
-      .then(([value, review]) => { setTopic(value); setMine(review) })
+    Promise.all([getTopic(id, controller.signal), currentUser ? getMyReview(Number(id), controller.signal) : Promise.resolve(null)])
+      .then(([value, review]) => { if (!controller.signal.aborted) { setTopic(value); setMine(review) } })
       .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
     return () => controller.abort()
-  }, [id])
+  }, [id, currentUser])
   return <main className="page-shell review-shell">
     <p className="eyebrow"><span className="eyebrow-line" /> WRITE A REVIEW</p>
     <h1 className="page-title">レビュー投稿</h1>
@@ -38,7 +37,8 @@ function ReviewPostContent({ id, onLeaveGuardChange }: { id: string; onLeaveGuar
             ? <div className="form-notice">{mine.isHidden
               ? <p>このお題への投稿は非公開になっています。同じお題への再投稿はできません。</p>
               : <><p>このお題には投稿済みです。</p><Link to={`/reviews/${mine.id}/edit`}>レビューを編集する</Link><br /><Link to={`/reviews/${mine.id}`}>投稿したレビューを見る →</Link></>}</div>
-            : <ReviewForm topic={topic} onLeaveGuardChange={onLeaveGuardChange} />}</>}
+            : <><p className="field-help">投稿者名：{currentUser?.displayName ?? 'ゲスト'}</p>
+              <ReviewForm topic={topic} isGuest={!currentUser} onLeaveGuardChange={onLeaveGuardChange} /></>}</>}
   </main>
 }
 
@@ -47,7 +47,7 @@ export function ReviewTopic({ topic }: { topic: { id: number; name: string; imag
 }
 
 /** 投稿・編集の入力検証と離脱確認を共用し、本人の削除と保存中の二重送信を防ぐ。 */
-export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<TopicDetail, 'id' | 'name' | 'imageUrl'>; onLeaveGuardChange: LeaveGuardChange; review?: ReviewDetail }) {
+export function ReviewForm({ topic, onLeaveGuardChange, review, isGuest = false }: { topic: Pick<TopicDetail, 'id' | 'name' | 'imageUrl'>; onLeaveGuardChange: LeaveGuardChange; review?: ReviewDetail; isGuest?: boolean }) {
   const navigate = useNavigate()
   const [rating, setRating] = useState(review?.rating ?? 0)
   const [title, setTitle] = useState(review?.title ?? '')
@@ -120,7 +120,7 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
       const input = { rating, title: title.trim(), body: body.trim() }
       let reviewId: number
       if (review) { await updateReview(review.id, input, review.updatedAt); reviewId = review.id }
-      else reviewId = await createReview(topic.id, input)
+      else reviewId = await createReview(topic.id, input, isGuest)
       saved.current = true
       navigate(`/reviews/${reviewId}`, { replace: true, state: review ? { updated: true } : { created: true } })
     } catch (cause) {
@@ -136,12 +136,17 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
           const mine = await getMyReview(topic.id).catch(() => null)
           if (mine?.isHidden) setMessage('このお題への投稿は非公開になっています。同じお題への再投稿はできません。')
           setConflictReview(mine)
-        } else setMessage(Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : `${review ? '保存' : '投稿'}できませんでした。時間をおいて再度お試しください。`)
+        } else if (cause.status === 429) setMessage('投稿が集中しています。1分ほど待ってから再度お試しください。')
+        else setMessage(cause.fieldErrors.Review ?? (Object.keys(cause.fieldErrors).length ? '入力内容をご確認ください。' : `${review ? '保存' : '投稿'}できませんでした。時間をおいて再度お試しください。`))
       } else setMessage(`${review ? '保存' : '投稿'}できませんでした。通信状態を確認して再度お試しください。`)
     } finally { sending.current = false; setSubmitting(false) }
   }
 
   return <form className="topic-form review-form" noValidate onSubmit={handleSubmit}>
+    {isGuest && <div className="form-notice">
+      <p>ゲスト投稿は、投稿後の編集・削除ができません。登録・ログイン後もアカウントには引き継がれません。</p>
+      <p>投稿を管理したい方は、<Link to="/login" state={{ returnTo: returnPath }}>ログイン</Link>してから投稿してください。</p>
+    </div>}
     <fieldset className="review-fields" disabled={submitting}>
       <fieldset className="star-field" aria-describedby={errors.Rating ? 'rating-error' : 'rating-help'} aria-invalid={Boolean(errors.Rating)}>
         <legend>星評価 <span className="required-label">必須</span></legend>
@@ -168,7 +173,8 @@ export function ReviewForm({ topic, onLeaveGuardChange, review }: { topic: Pick<
         <p className="field-error" id="body-error" role={errors.Body ? 'alert' : undefined}>{errors.Body}</p>
       </div>
     </fieldset>
-    <p className="field-help">前後の空白は保存時に取り除きます。1つのお題に投稿できるレビューは1件です。</p>
+    <p className="field-help">前後の空白は保存時に取り除きます。{!isGuest && '1つのお題に投稿できるレビューは1件です。'}</p>
+    {isGuest && <p className="field-help">投稿ボタンを押すと、<Link to="/terms">利用規約</Link>と<Link to="/privacy">プライバシーポリシー</Link>に同意したものとします。個人情報や秘密情報を書き込まないでください。</p>}
     {message && <p className="form-error" role="alert">{message}</p>}
     {expired && <Link className="confirmation-link" to="/login" state={{ returnTo: returnPath, reauthenticate: true }}>再ログインする</Link>}
     {editConflict && <button type="button" onClick={() => { if (!dirty || window.confirm('入力内容が失われます。最新のレビューを読み込みますか？')) window.location.reload() }}>最新のレビューを再読み込み</button>}

@@ -15,7 +15,7 @@ type Props = {
 export function ReviewAction({ topicId, reviewId, currentUser, authLoading, authError }: Props) {
   if (authLoading || authError) return <button className="primary-button" disabled>{authLoading ? 'ログイン状態を確認中…' : 'ログイン状態を確認できませんでした'}</button>
   const postPath = `/topics/${topicId}/reviews/new`
-  if (!currentUser) return <Link className="primary-button" to="/login" state={{ returnTo: postPath }}>レビューを投稿する</Link>
+  if (!currentUser) return <Link className="primary-button" to={postPath}>レビューを投稿する</Link>
   return <MemberReviewAction key={`${topicId}:${currentUser.id}:${reviewId ?? ''}`} topicId={topicId} postPath={postPath} reviewId={reviewId} />
 }
 
