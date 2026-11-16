@@ -30,7 +30,7 @@
 - お題別のレビュー一覧API・画面（新着順／人気順・6件ずつ）とお題詳細の平均評価・件数
 - Azuriteの開発用・テスト用Blobコンテナ
 - User Secretsによる接続情報管理
-- Vitest・React Testing Libraryの画面テスト172件
+- Vitest・React Testing Libraryの画面テスト191件（GA4計測の回帰テスト19件を含む）
 - ページ別OGP・Xカード・ページタイトル・説明文、操作ページのnoindex、初回HTMLへの埋め込みと画面遷移時の更新
 - Reactのビルド成果物をASP.NET Coreへ同梱して配信する発行処理
 - 本人専用マイページ（プロフィール・公開中のお題への投稿件数）とヘッダーからの導線。「投稿したレビューを見る」から本人の公開プロフィール、「アカウント設定」から設定画面へ遷移
@@ -87,6 +87,8 @@ dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-
 現在の進捗と次の作業は[開発状況](docs/development-status.md)を参照してください。
 
 ページ別の共有情報と共通画像は[OGP方針](docs/ogp.md)、OGP確認・発行・公開オリジンの設定は[ローカル開発ガイド](docs/local-development.md#ogpとreactの同梱配信を確認する)を参照してください。本番では`Site__PublicOrigin`にHTTPSの公開オリジンを設定します。
+
+GA4は本番ビルドかつ`https://sankouninatta.com`でのみ公開閲覧を計測します。測定IDは`G-SZSXKRTDJF`、拡張計測機能はオフにし、ページビューをReact側から送ります。認証・管理・投稿画面等は除外し、URLのクエリや投稿内容を計測値に含めません。設定・公開前のポリシー確認・配置後の検証は[アクセス解析](docs/analytics.md)を参照してください。本番反映とGA4受信の確認は未実施です。
 
 Linux App Service用のZIPは、Windows PowerShellで`./scripts/New-AppServicePackage.ps1`を実行して作成します。Reactの再ビルド・`linux-x64`向け発行・Linux互換ZIPの作成と内容検査をまとめ、`artifacts/review-ogiri-linux-x64.zip`へ出力します。DBのMigration適用とAzureへのデプロイは別の作業です。
 

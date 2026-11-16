@@ -14,6 +14,7 @@ export function PrivacyPolicyPage() {
           <li><strong>アカウント情報</strong><br />メールアドレス、ハッシュ化したパスワード、ユーザー名、自己紹介、アカウントの識別子、メールアドレスの確認状況など</li>
           <li><strong>投稿・利用情報</strong><br />レビューのタイトル・本文、星評価、投稿日時、「参考になった」の投票記録など</li>
           <li><strong>通信に関する情報</strong><br />接続元IPアドレス、ログイン状態の維持や不正なリクエストの防止に使用するCookieなど</li>
+          <li><strong>アクセス解析に関する情報</strong><br />閲覧したページ、アクセス日時、流入元サイト、端末・ブラウザーに関する情報、Cookieによる識別情報など</li>
           <li><strong>問い合わせに関する情報</strong><br />送信元メールアドレス、問い合わせ本文、添付ファイル、返信の記録など</li>
         </ul>
       </section>
@@ -25,6 +26,7 @@ export function PrivacyPolicyPage() {
           <li>アカウントの登録・管理、メールアドレスの確認、ログイン認証</li>
           <li>プロフィール、レビュー、星評価、投票などの機能の提供</li>
           <li>不正利用の防止、障害の調査、本サービスの維持</li>
+          <li>利用状況の分析と、本サービスの内容・使いやすさの改善</li>
           <li>問い合わせ、削除依頼、権利侵害の申告への対応と、その経緯の確認</li>
           <li>利用規約に定める範囲での本サービスの紹介・広報</li>
         </ul>
@@ -39,7 +41,10 @@ export function PrivacyPolicyPage() {
 
       <section>
         <h2>4. Cookieと外部サービスの利用</h2>
-        <p>本サービスは、ログイン状態の維持と不正なリクエストの防止のためにCookieを使用します。現在、アクセス解析ツールの利用および広告の配信は行っていません。</p>
+        <p>本サービスは、ログイン状態の維持と不正なリクエストの防止のためにCookieを使用します。広告の配信は行っていません。</p>
+        <p>本サービスは、利用状況の分析と改善のため、Google LLCが提供するGoogle アナリティクス（GA4）を利用します。GA4はCookieなどを使用し、閲覧ページ、流入元サイト、端末・ブラウザーに関する情報などを収集します。これらの情報はGoogleへ送信され、国外で処理される場合があります。</p>
+        <p>本サービスから計測用に設定するURLにはクエリやフラグメントを含めず、ページタイトルには画面の種類を示す固定文言を使用します。メールアドレス、ユーザー名、レビューのタイトル・本文、フォームの入力内容は計測用の値に設定しません。管理画面、ログイン・登録、メール確認、パスワード再設定、アカウント設定、プロフィール、レビューの投稿・編集画面は計測対象外です。Google シグナルと広告のパーソナライズ機能は使用しません。</p>
+        <p>Googleによる情報の取扱いは、<a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">Googleのサービスを使用するサイトやアプリから収集した情報のGoogleによる使用</a>および<a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Googleのプライバシーポリシー</a>をご確認ください。対応するブラウザーでは、<a href="https://tools.google.com/dlpage/gaoptout?hl=ja" target="_blank" rel="noreferrer">Google アナリティクス オプトアウト アドオン</a>を使用して、Google アナリティクスによる計測を停止できます。</p>
         <p>本サービスの運営とデータの保管には、Microsoft Azureを利用します。登録確認メールの配信にはResendを利用し、宛先メールアドレスと確認リンクを含むメール本文を送信します。Resendはこれらの情報を米国で取り扱います。</p>
         <p>お問い合わせの受信・返信にはGmailを利用します。問い合わせに含まれる情報は、Googleにより国外で処理される場合があります。サイトの文字表示にはGoogle Fontsを利用し、フォントの読み込み時に利用者のブラウザーからGoogleへIPアドレスなどが送信されます。</p>
         <p>個人データの取扱いを委託する場合は、委託先の取扱いを確認し、必要な監督を行います。外国で個人データを取り扱う場合は、適用される法令に従って必要な措置を講じます。個人データの第三者提供は、本人の同意がある場合や法令に基づく場合など、法令で認められる範囲で行います。</p>
@@ -77,7 +82,7 @@ export function PrivacyPolicyPage() {
         <p>本ポリシーを変更する場合は、変更後の内容と適用開始日を本サービス上でお知らせします。法令上、本人の同意が必要な変更については、必要な手続を行います。</p>
       </section>
 
-      <footer className="terms-metadata"><p>制定日：<time dateTime="2026-11-09">2026年11月9日</time></p><p>改定日：<time dateTime="2026-11-14">2026年11月14日</time></p></footer>
+      <footer className="terms-metadata"><p>制定日：<time dateTime="2026-11-09">2026年11月9日</time></p><p>改定日：<time dateTime="2026-11-16">2026年11月16日</time></p></footer>
     </article>
   </main>
 }
