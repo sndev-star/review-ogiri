@@ -123,3 +123,25 @@ describe('お題の画面', () => {
     expect(screen.getByRole('link', { name: 'お題一覧へ戻る →' })).toHaveAttribute('href', '/topics')
   })
 })
+
+it.each(['/', '/reviews'])('%s で全お題のレビューを読み、並び替えると先頭ページに戻る', async path => {
+  window.history.replaceState({}, '', path + '?page=2')
+  const review = { id: 32, topicId: 5, topicName: '日曜日', title: '終了間際に不具合あり', body: '短い本文',
+    createdAt: '2026-11-15T00:00:00Z', rating: 4, helpfulCount: 2, authorId: 'member', authorName: 'レビュアー',
+    hasVoted: false, canVote: false }
+  const fetchMock = vi.fn(async (url: string) => url.startsWith('/api/reviews?')
+    ? jsonResponse({ items: [review], totalCount: 21, page: url.includes('page=2') ? 2 : 1, pageSize: 20 })
+    : jsonResponse(null, 401))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<App />)
+  expect(await screen.findByRole('link', { name: review.title })).toHaveAttribute('href', '/reviews/32')
+  expect(screen.getByRole('link', { name: review.topicName })).toHaveAttribute('href', '/topics/5')
+  expect(screen.getByRole('link', { name: review.authorName })).toHaveAttribute('href', '/users/member')
+  expect(screen.getByRole('link', { name: '参考になった？ トップへ' })).toHaveAttribute('href', '/')
+  expect(screen.getByRole('link', { name: 'お題一覧' })).not.toHaveAttribute('aria-current')
+  expect(screen.queryByRole('button', { name: '続きを読む' })).not.toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('レビューの並び順'), 'least')
+  expect(await screen.findByRole('link', { name: '次へ →' })).toHaveAttribute('href', path + '?page=2&sort=least')
+  expect(window.location.search).toBe('?sort=least')
+  expect(fetchMock).toHaveBeenCalledWith('/api/reviews?page=1&sort=least', expect.anything())
+})

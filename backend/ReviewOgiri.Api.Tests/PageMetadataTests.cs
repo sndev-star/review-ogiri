@@ -19,7 +19,7 @@ namespace ReviewOgiri.Api.Tests;
 public class PageMetadataTests
 {
     [Theory]
-    [InlineData("/", false, true, "参考になった？｜レビューされないものを、レビューするサイト")]
+    [InlineData("/", false, true, "レビュー一覧｜参考になった？")]
     [InlineData("/topics?page=2&sort=reviews-desc", false, true, "参考になった？｜レビューされないものを、レビューするサイト")]
     [InlineData("/terms", false, true, "利用規約｜参考になった？")]
     [InlineData("/privacy", false, true, "プライバシーポリシー｜参考になった？")]
@@ -41,7 +41,7 @@ public class PageMetadataTests
     [InlineData("/admin/reviews", true, false, "非公開レビュー管理｜参考になった？")]
     [InlineData("/admin/reviews/1", true, false, "非公開レビュー詳細｜参考になった？")]
     [InlineData("/admin/unconfirmed-accounts", true, false, "未確認アカウントの整理｜参考になった？")]
-    [InlineData("/index.html", false, true, "参考になった？｜レビューされないものを、レビューするサイト")]
+    [InlineData("/index.html", false, true, "レビュー一覧｜参考になった？")]
     public async Task InitialHtml_ContainsMetadataWithoutSecrets(string path, bool noIndex, bool ogp, string title)
     {
         await using var app = CreateApp(false);
@@ -63,7 +63,7 @@ public class PageMetadataTests
             Assert.Contains("property=\"og:image:width\" content=\"1200\"", html);
             Assert.DoesNotContain("?page", html);
         }
-        if (path.StartsWith("/topics?") || path is "/topics" or "/" or "/index.html")
+        if (path.StartsWith("/topics?") || path is "/topics")
         {
             Assert.Contains(HtmlEncoder.Default.Encode(PageMetadataService.SiteDescription), html);
             Assert.Contains("property=\"og:url\" content=\"https://share.example/topics\"", html);

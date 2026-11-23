@@ -5,6 +5,7 @@ import { ReviewPostPage } from './ReviewPostPage'
 import { ReviewDetailPage } from './ReviewDetailPage'
 import { ReviewEditPage } from './ReviewEditPage'
 import { LoginPage } from './LoginPage'
+import { ReviewFeedPage } from './ReviewFeedPage'
 import { TopicListPage } from './TopicListPage'
 import { TopicDetailPage } from './TopicDetailPage'
 import { SiteHeader } from './TopicUI'
@@ -71,7 +72,7 @@ function AppContent() {
       <PageAnalytics />
       <SiteHeader currentUser={currentUser} authLoading={authLoading} onLogout={handleLogout} />
       <Routes>
-        <Route path="/" element={<Navigate to="/topics" replace />} />
+        {['/', '/reviews'].map(path => <Route key={path} path={path} element={<ReviewFeedPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />)}
         <Route path="/topics" element={<TopicListPage />} />
         <Route path="/users/:userId" element={<PublicProfilePage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
         <Route path="/mypage" element={<MyPage currentUser={currentUser} authLoading={authLoading} authError={authError} />} />
@@ -103,7 +104,7 @@ function AppContent() {
       </Routes>
       <footer className="site-footer">
         <div>
-          <Link to="/topics">参考になった？</Link>
+          <Link to="/">参考になった？</Link>
           <nav className="footer-policy-links" aria-label="サイトの規約">
             <Link to="/terms">利用規約</Link>
             <Link to="/privacy">プライバシーポリシー</Link>

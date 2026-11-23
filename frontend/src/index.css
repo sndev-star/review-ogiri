@@ -21,7 +21,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 800; letter-spacing: -.075em; white-space: nowrap; }
 .brand-mark { display: block; flex-shrink: 0; width: 44px; height: 44px; }
 .brand-question { color: #df6740; }
-.nav-link { display: inline-flex; align-items: center; min-height: 42px; font-size: 13px; font-weight: 700; border-bottom: 2px solid #df6740; }
+.nav-link { display: inline-flex; align-items: center; min-height: 42px; font-size: 13px; font-weight: 700; border-bottom: 2px solid transparent; }
+.nav-link[aria-current="page"] { border-bottom-color: #df6740; }
 .nav-link:hover { color: #c8512f; }
 .site-header nav, .account-nav { display: flex; align-items: center; gap: 22px; }
 .account-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; }
@@ -452,3 +453,15 @@ h1, h2, h3, p { margin-top: 0; }
 .topic-delete-section p { font-size: 13px; line-height: 1.8; }
 .topic-delete-control { max-width: 100%; }
 .topic-delete-control .field-error { max-width: 280px; white-space: normal; overflow-wrap: anywhere; }
+
+.feed-card-footer { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.feed-author { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.feed-card-footer .helpful-vote { margin: 0; text-align: right; }
+.feed-card-footer :is(.helpful-button, .helpful-count) { white-space: nowrap; }
+@media (max-width: 760px) {
+  .feed-card-footer { grid-column: 1 / -1; }
+}
+.review-feed .profile-review-topic { font-size: 14px; }
+@media (max-width: 640px) {
+  .review-feed .profile-review-image { width: 112px; }
+}

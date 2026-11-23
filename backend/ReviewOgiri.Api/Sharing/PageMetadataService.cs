@@ -33,7 +33,8 @@ public sealed class PageMetadataService(ReviewOgiriDbContext db, ITopicImageStor
         PageMetadata Missing() => Page("ページが見つかりません｜参考になった？", "ページが見つかりません。", "/topics", true, false) with { StatusCode = 404 };
         if (string.IsNullOrEmpty(path) || !path.StartsWith('/') || path.StartsWith("//") || path.IndexOfAny(['?', '#', '\\']) >= 0) return Missing();
         path = path == "/" ? path : path.TrimEnd('/');
-        if (path is "/" or "/topics") return Page(SiteTitle, SiteDescription, "/topics");
+        if (path is "/" or "/reviews") return Page("レビュー一覧｜参考になった？", SiteDescription, "/reviews");
+        if (path == "/topics") return Page(SiteTitle, SiteDescription, "/topics");
         if (path == "/terms") return Page("利用規約｜参考になった？", "「参考になった？」の利用規約です。サービスの利用条件や投稿に関するルールをご案内します。", path);
         if (path == "/privacy") return Page("プライバシーポリシー｜参考になった？", "「参考になった？」における個人情報の取り扱いについてご案内します。", path);
         if (path == "/login") return Page("ログイン｜参考になった？", "『参考になった？』にログインして、投稿したレビューの管理や『参考になった』の投票を楽しもう。", path, true);

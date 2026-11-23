@@ -59,18 +59,19 @@ function PublicProfileContent({ userId, page, currentUser, authLoading, authErro
   </main>
 }
 
-function ProfileReviewCard({ review }: { review: ProfileReview }) {
+export function ProfileReviewCard({ review, body, footer }: { review: ProfileReview; body?: React.ReactNode; footer?: React.ReactNode }) {
   return <article className="profile-review-card" aria-labelledby={`profile-review-${review.id}`}>
     <Link className="profile-review-image" to={`/topics/${review.topicId}`}><img src={review.imageUrl} alt={`${review.topicName}のお題画像`} loading="lazy" /></Link>
     <div className="profile-review-content">
       <p className="profile-review-topic">お題：<Link to={`/topics/${review.topicId}`}>{review.topicName}</Link></p>
       <h3 id={`profile-review-${review.id}`}><Link to={`/reviews/${review.id}`}>{review.title}</Link></h3>
       <p className="review-score" aria-label={`評価 ${review.rating}点 / 5点`}><span aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span> {review.rating.toFixed(1)}</p>
-      <p className="review-row-body is-collapsed">{review.body}</p>
+      {body ?? <p className="review-row-body is-collapsed">{review.body}</p>}
     </div>
     <div className="profile-review-meta">
       <time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('ja-JP')}</time>
-      <span className="profile-helpful-count">参考になった <strong>{review.helpfulCount}</strong></span>
+      {!footer && <span className="profile-helpful-count">参考になった <strong>{review.helpfulCount}</strong></span>}
     </div>
+    {footer}
   </article>
 }

@@ -61,6 +61,21 @@ public partial class ReviewCreationTests
         var explicitNewest = (await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint + "?sort=newest"))!;
         Assert.Equal(newest.Items.Select(item => item.Id), explicitNewest.Items.Select(item => item.Id));
 
+        foreach (var sort in new[] { "newest", "oldest", "popular", "least" })
+        {
+            var feed = (await anonymous.GetFromJsonAsync<ReviewPageResponse>("/api/reviews?sort=" + sort))!;
+            Assert.Equal(20, feed.PageSize);
+            var expected = sort switch
+            {
+                "oldest" => new[] { 4, 5, 6, 7, 0, 1, 2, 3 },
+                "popular" => new[] { 0, 2, 1, 3, 7, 6, 5, 4 },
+                "least" => new[] { 7, 6, 5, 4, 3, 2, 1, 0 },
+                _ => new[] { 3, 2, 1, 0, 7, 6, 5, 4 }
+            };
+            var ids = feed.Items.Where(item => item.TopicId == session.TopicId).Select(item => item.Id);
+            Assert.Equal(expected.Select(index => reviews[index].Id), ids);
+        }
+
         // 取消で票が減った後は、再取得した順位・票数にも反映される。
         await db.ReviewHelpfulVotes.Where(vote => vote.ReviewId == reviews[0].Id && vote.VoterId != authors[1]).ExecuteDeleteAsync();
         var refreshed = (await anonymous.GetFromJsonAsync<ReviewPageResponse>(endpoint + "?sort=popular"))!;
