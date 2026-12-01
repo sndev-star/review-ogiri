@@ -2,6 +2,48 @@
 
 GA4はローカルでは無効です。本番の計測設定と公開後の確認は[アクセス解析](analytics.md)を参照してください。
 
+## ローカルでの起動
+
+.NET 10 SDK、Node.js 24、npm、Docker Desktop（Linuxコンテナ）を用意します。Docker Desktopを起動し、リポジトリのルートでPowerShellから実行してください。
+
+### 初回セットアップ
+
+```powershell
+dotnet restore ReviewOgiri.slnx
+npm --prefix ./frontend ci
+./scripts/Initialize-LocalSecrets.ps1
+docker compose up -d --wait
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http -- --check-infrastructure
+```
+
+初期化スクリプトがDocker用の設定を `.env` に、API用の接続情報をUser Secretsに登録します。接続確認が済んだら、以下のDB手順に従って開発DB・テスト専用DBにMigrationを適用してください。お題を登録するには、本ページの「初期管理者の作成」も実施します。
+
+### 日常の起動・停止
+
+```powershell
+docker compose up -d --wait
+dotnet run --project ./backend/ReviewOgiri.Api --launch-profile http
+```
+
+別のターミナルをリポジトリのルートで開き、画面を起動します。
+
+```powershell
+npm --prefix ./frontend run dev
+```
+
+[ローカルのトップページ](http://localhost:5174/)を開きます。終了時は各ターミナルで `Ctrl+C` を押し、`docker compose stop` でDBと画像ストレージを停止します。
+
+### ビルド・テスト
+
+テスト専用DBとBlobコンテナを準備してから実行します。バックエンドの配信テストはフロントエンドのビルド成果物を使用します。
+
+```powershell
+npm --prefix ./frontend run build
+npm --prefix ./frontend run lint
+npm --prefix ./frontend test
+dotnet test ReviewOgiri.slnx -c Release
+```
+
 ## OGPとReactの同梱配信を確認する
 
 通常の画面開発は従来どおりViteの5174番を使います。SNSが読む初回HTMLはASP.NET Coreで生成するため、OGPを確認するときはリポジトリ直下で次を実行します。
@@ -99,13 +141,13 @@ dotnet ef database update --project ./backend/ReviewOgiri.Api --startup-project 
 
 ## 「参考になった」票のMigration
 
-投票・取消APIと取得レスポンスの追加には、この保存基盤以外の追加Migrationは不要です。APIを再起動して利用してください。投票APIのHTTPテストも検証済みのテスト専用DBへ、テストが作成したお題・レビュー・投票者だけを書き込み、終了時に後片付けします。仕様は[投票・取消API](../README.md#参考になったの投票取消api)を参照してください。
+投票・取消APIと取得レスポンスの追加には、この保存基盤以外の追加Migrationは不要です。APIを再起動して利用してください。投票APIのHTTPテストも検証済みのテスト専用DBへ、テストが作成したお題・レビュー・投票者だけを書き込み、終了時に後片付けします。仕様は[投票・取消API](feature-details.md#参考になったの投票取消api)を参照してください。
 
 `20261011075742_AddReviewHelpfulVotes`は2026年10月11日にローカル開発DB・テストDBへ適用済みです。`ReviewHelpfulVotes`テーブル、レビューIDと投票者IDの一意制約、両方への外部キーを追加します。レビュー削除時は票も削除し、ユーザーの物理削除は票が残っている場合に拒否します。両DBで既存11テーブルのデータを適用前後で照合し、変更がないことを確認しました。票の初期データは投入していません。
 
 別の環境では、このガイドのMigration適用手順で接続先を確認してから実行してください。起動時には自動適用しません。適用後はAPIを再起動してください。保存テストはテスト専用DBの接続先を検証し、一時スキーマだけで実行・後片付けします。巻き戻すと票テーブルと保存済みの票が失われるため、データがある環境ではバックアップ・影響確認と明示的な許可が必要です。
 
-当初のログイン投稿・編集・削除・詳細取得・本人の投稿確認・お題別一覧APIとお題詳細の集計は既存DB構造を使用します。ゲスト投稿の追加には上記のAllowGuestReviews Migrationが必要です。APIを再起動して利用します。仕様は[READMEのレビュー投稿API](../README.md#レビュー投稿api)を参照してください。投稿APIのHTTPテストはテスト専用DBを検証してから、テストが作成したお題・ユーザーにだけ書き込みます。終了時はそのレビュー・お題・ユーザーだけを削除します。
+当初のログイン投稿・編集・削除・詳細取得・本人の投稿確認・お題別一覧APIとお題詳細の集計は既存DB構造を使用します。ゲスト投稿の追加には上記のAllowGuestReviews Migrationが必要です。APIを再起動して利用します。仕様は[レビュー投稿API](feature-details.md#レビュー投稿api)を参照してください。投稿APIのHTTPテストはテスト専用DBを検証してから、テストが作成したお題・ユーザーにだけ書き込みます。終了時はそのレビュー・お題・ユーザーだけを削除します。
 
 ## レビューの非公開管理
 
